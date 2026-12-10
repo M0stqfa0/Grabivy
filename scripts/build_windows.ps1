@@ -32,7 +32,6 @@ function Find-Tool([string]$Name) {
     return $file.FullName
 }
 
-$tools = @('ffmpeg.exe', 'ffprobe.exe', 'deno.exe', 'yt-dlp.exe')
 $buildDir = Join-Path $project 'build'
 $output = Join-Path $project 'dist'
 $release = Join-Path $project 'release'
@@ -49,9 +48,12 @@ $pyInstallerArgs = @(
     '--copy-metadata', 'gallery-dl', '--copy-metadata', 'yt-dlp',
     '--copy-metadata', 'yt-dlp-ejs', '--copy-metadata', 'PySide6-Essentials',
     '--collect-all', 'gallery_dl', '--collect-all', 'yt_dlp', '--collect-all', 'yt_dlp_ejs',
+    '--exclude-module', 'numpy',
     '--add-data', "${runtimeNotices}:licenses"
 )
 if (-not $InstallerOnly) {
+    & $Python -c 'import gallery_dl, yt_dlp, yt_dlp_ejs'
+    if ($LASTEXITCODE -ne 0) { throw 'Install the project and build dependencies before packaging.' }
     $numericVersion = [regex]::Match($version, '^\d+\.\d+\.\d+').Value
     if (-not $numericVersion) { throw 'The Windows version resource needs major, minor, and patch numbers.' }
     $versionTuple = $numericVersion.Replace('.', ', ') + ', 0'
@@ -82,14 +84,20 @@ VSVersionInfo(
         Set-Content -LiteralPath $portableMarker -Value 'portable' -Encoding ascii
         $pyInstallerArgs += @('--add-data', "${portableMarker}:.")
     }
-    foreach ($tool in $tools) {
+    $deno = Find-Tool 'deno.exe'
+    $pyInstallerArgs += @('--add-data', "${deno}:bin")
+    # PyInstaller discovers shared FFmpeg DLLs at the runtime root. Put both
+    # executables there too so Windows finds the same copy when launched.
+    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
         $path = Find-Tool $tool
-        $pyInstallerArgs += @('--add-binary', "${path}:bin")
+        $pyInstallerArgs += @('--add-data', "${path}:.")
     }
-    $galleryTool = Join-Path $ToolsDirectory 'gallery-dl.exe'
-    if (Test-Path -LiteralPath $galleryTool -PathType Leaf) {
-        $galleryTool = (Get-Item -LiteralPath $galleryTool).FullName
-        $pyInstallerArgs += @('--add-binary', "${galleryTool}:bin")
+    $ffmpegDirectory = Split-Path -Parent (Find-Tool 'ffmpeg.exe')
+    $ffmpegLibraries = Get-ChildItem -LiteralPath $ffmpegDirectory -Filter '*.dll' | Where-Object {
+        $_.Name -match '^(av(codec|device|filter|format|util)|postproc|swresample|swscale)-\d+\.dll$'
+    }
+    foreach ($library in $ffmpegLibraries) {
+        $pyInstallerArgs += @('--add-data', "$($library.FullName):.")
     }
     if (Test-Path -LiteralPath $runtimeLicenses -PathType Container) {
         $pyInstallerArgs += @('--add-data', "${runtimeLicenses}:licenses")

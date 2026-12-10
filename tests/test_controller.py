@@ -58,6 +58,47 @@ def deliver(item, choice, staging, progress, event, *, rate_limit=0):
     return output
 
 
+def test_clipboard_auto_downloads_direct_files_while_window_is_hidden(app, tmp_path):
+    from grabivy.ui import MainWindow
+
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "example.zip").write_bytes(b"archive payload")
+    (source / "page.html").write_text("<html>Media page</html>", encoding="utf-8")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=source))
+    worker = Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    controller = Controller(tmp_path / "queue.db", tmp_path / "downloads")
+    clipboard = app.clipboard()
+    previous = clipboard.text()
+    window = MainWindow(controller)
+    root = f"http://127.0.0.1:{server.server_port}"
+    link = f"{root}/page.html\n{root}/example.zip"
+    try:
+        clipboard.setText(link)
+        app.processEvents()
+        assert not controller.jobs()
+        controller.update_settings(clipboard_auto=True)
+        assert not controller.jobs()
+        clipboard.setText("")
+        clipboard.setText(link)
+        wait_for(app, lambda: any(job.status == "completed" for job in controller.jobs()))
+        (job,) = controller.jobs()
+        assert Path(job.output).read_bytes() == b"archive payload"
+        assert window.url_input.text() == ""
+        clipboard.setText("")
+        clipboard.setText(link)
+        wait_for(app, lambda: controller._clipboard_stop is None)
+        assert len(controller.jobs()) == 1
+    finally:
+        window.close()
+        controller.shutdown()
+        clipboard.setText(previous)
+        server.shutdown()
+        server.server_close()
+        worker.join()
+
+
 def test_publish_preserves_existing_file_and_recovers_history(app, media, tmp_path, monkeypatch):
     analysis, item, choice = media
     destination = tmp_path / "downloads"

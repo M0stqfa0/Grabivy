@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Queue direct HTTP and HTTPS downloads for archives, documents, installers, media, and other files. Direct downloads use the existing pause, resume, retry, and history controls.
+- Enable **Automatically download direct file links copied to the clipboard** in Settings to detect and start file downloads while Grabivy runs, including in the system tray.
+- Keep the media analysis workflow for supported sites, playlists, and galleries.
+- Reduce the Windows package size by sharing FFmpeg libraries and using one packaged copy of each media engine.
+
 ## 0.1.1
 
 - Added **Check for updates** in Settings. Grabivy checks the latest stable GitHub release and offers the matching Windows installer or portable download.
