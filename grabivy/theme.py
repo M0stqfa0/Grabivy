@@ -139,6 +139,7 @@ def stylesheet(theme: str) -> str:
             selection-color: {p["highlight_text"]}; selection-background-color: {p["highlight"]};
         }}
         QLineEdit#urlInput {{ padding: 10px 13px; }}
+        QComboBox {{ combobox-popup: 0; }}
         QComboBox::drop-down {{ border: none; width: 24px; }}
         QComboBox::down-arrow {{ image: url("{arrow.as_posix()}"); width: 12px; height: 8px; }}
         QPushButton {{ font-weight: 600; }}
@@ -161,6 +162,7 @@ def stylesheet(theme: str) -> str:
             background: {p["surface"]}; border: 1px solid {p["border"]}; border-radius: 6px;
             selection-color: {p["text"]}; selection-background-color: {p["soft_accent"]};
         }}
+        QComboBox QAbstractItemView::item {{ min-height: 24px; padding: 2px 8px; }}
         QPlainTextEdit {{ padding: 6px; }}
         QListWidget::item {{ padding: 6px; }}
         QTableWidget {{
