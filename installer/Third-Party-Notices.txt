@@ -1,0 +1,25 @@
+StreamVault packages separate runtime components. Their respective licenses,
+source releases, and third-party notices are maintained upstream.
+
+Qt for Python (PySide6 Essentials and Shiboken)
+  https://www.qt.io/licensing/open-source-lgpl-obligations
+  https://code.qt.io/cgit/pyside/pyside-setup.git/
+Qt Base
+  https://code.qt.io/cgit/qt/qtbase.git/
+Python
+  https://docs.python.org/3/license.html
+  https://www.python.org/downloads/source/
+FFmpeg and FFprobe
+  https://ffmpeg.org/legal.html
+  https://ffmpeg.org/download.html
+  https://www.gyan.dev/ffmpeg/builds/
+yt-dlp and its packaged dependencies
+  https://github.com/yt-dlp/yt-dlp/releases
+  https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt
+Deno
+  https://github.com/denoland/deno/releases
+  https://github.com/denoland/deno/blob/main/LICENSE.md
+gallery-dl
+  https://github.com/mikf/gallery-dl/blob/master/LICENSE
+PyInstaller bootloader
+  https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt

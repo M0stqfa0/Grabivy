@@ -1,0 +1,12 @@
+/.build-tools/
+/.venv/
+/build/
+/dist/
+/release/
+/bin/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.py[cod]

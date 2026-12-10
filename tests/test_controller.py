@@ -1,0 +1,266 @@
+"""Exercise worker delivery, persistence, and recovery across process lifecycles."""
+
+import wave
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from time import monotonic, sleep
+
+import pytest
+from PySide6.QtWidgets import QApplication, QFileDialog
+
+from streamvault import engines
+from streamvault.controller import Controller
+from streamvault.models import (
+    Analysis,
+    FormatChoice,
+    Job,
+    MediaItem,
+    Progress,
+    media_identity,
+)
+from streamvault.store import Store
+
+
+@pytest.fixture(scope="module")
+def app():
+    application = QApplication.instance()
+    if application is None:
+        application = QApplication([])
+    assert isinstance(application, QApplication)
+    application.setStyle("Fusion")
+    return application
+
+
+@pytest.fixture
+def media():
+    choice = FormatChoice("original", "Original", "mp4", source_bytes=8)
+    item = MediaItem("https://example.test/video.mp4", "Fixture", formats=(choice,))
+    return Analysis(item.url, item.title, (item,)), item, choice
+
+
+def wait_for(app, predicate, timeout=5.0):
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        app.processEvents()
+        if predicate():
+            return
+        sleep(0.01)
+    assert predicate(), "Timed out waiting for the application state"
+
+
+def deliver(item, choice, staging, progress, event, *, rate_limit=0):
+    output = staging / "Fixture.mp4"
+    output.write_bytes(b"new file")
+    progress(Progress(8, 8, transferred=8))
+    return output
+
+
+def test_publish_preserves_existing_file_and_recovers_history(app, media, tmp_path, monkeypatch):
+    analysis, item, choice = media
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+    existing = destination / "Fixture.mp4"
+    existing.write_bytes(b"existing")
+    database = tmp_path / "queue.db"
+    controller = Controller(database, destination)
+    monkeypatch.setattr(engines, "download", deliver)
+    try:
+        assert controller.enqueue(analysis, [item], {media_identity(item): choice}) == 1
+        wait_for(app, lambda: controller.jobs()[0].status == "completed")
+        completed = controller.jobs()[0]
+        assert existing.read_bytes() == b"existing"
+        assert Path(completed.output).name == "Fixture (2).mp4"
+        assert Path(completed.output).read_bytes() == b"new file"
+        assert controller.statistics()["today"] == 8
+        assert controller.enqueue(analysis, [item], {media_identity(item): choice}) == 0
+    finally:
+        controller.shutdown()
+
+    reopened = Controller(database, destination)
+    try:
+        assert reopened.jobs()[0] == completed
+        assert reopened.statistics()["today"] == 8
+        assert reopened.statistics()["session"] == 0
+        reopened.clear_history()
+        assert not reopened.jobs()
+        assert Path(completed.output).exists()
+        assert reopened.statistics()["month"] == 8
+    finally:
+        reopened.shutdown()
+
+
+def test_pause_and_restart_preserve_job(app, media, tmp_path, monkeypatch):
+    analysis, item, choice = media
+    database, destination = tmp_path / "queue.db", tmp_path / "downloads"
+
+    def interrupted(item, choice, staging, progress, event, *, rate_limit=0):
+        (staging / "unfinished.part").write_bytes(b"partial")
+        assert event.wait(3)
+        raise engines.DownloadCancelled()
+
+    monkeypatch.setattr(engines, "download", interrupted)
+    controller = Controller(database, destination)
+    try:
+        controller.enqueue(analysis, [item], {media_identity(item): choice})
+        job = controller.jobs()[0]
+        wait_for(app, lambda: (destination / ".streamvault" / job.id / "unfinished.part").exists())
+        controller.pause(job.id)
+        wait_for(app, lambda: controller.statistics()["active"] == 0)
+        assert job.status == "paused"
+    finally:
+        controller.shutdown()
+
+    monkeypatch.setattr(engines, "download", deliver)
+    replacement = Controller(database, destination)
+    try:
+        assert replacement.jobs()[0].status == "paused"
+        replacement.resume(job.id)
+        wait_for(app, lambda: replacement.jobs()[0].status == "completed")
+        assert not (destination / ".streamvault" / job.id).exists()
+    finally:
+        replacement.shutdown()
+
+
+def test_recover_published_file_after_interrupted_database_update(app, media, tmp_path):
+    _, item, choice = media
+    database = tmp_path / "queue.db"
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+    output = destination / "Fixture.mp4"
+    output.write_bytes(b"saved")
+    store = Store(database)
+    store.save(Job(
+        "recovered", item, choice, str(destination), status="processing",
+        pending_output=str(output), pending_source="Fixture.mp4",
+    ))
+    store.close()
+
+    controller = Controller(database, destination)
+    try:
+        job = controller.jobs()[0]
+        assert job.status == "completed"
+        assert job.output == str(output)
+        assert job.pending_output == ""
+    finally:
+        controller.shutdown()
+
+
+def test_gallery_items_sharing_url_keep_their_own_formats(app, tmp_path, monkeypatch):
+    url = "https://example.test/post"
+    first = MediaItem(url, "First", platform="Gallery", media_id="first")
+    second = MediaItem(url, "Second", platform="Gallery", media_id="second")
+    analysis = Analysis(url, "Test gallery", (first, second))
+    choices = {
+        media_identity(first): FormatChoice("gallery", "Image", "jpg"),
+        media_identity(second): FormatChoice("gallery", "Video", "mp4"),
+    }
+
+    def gallery_download(item, choice, staging, progress, event, *, rate_limit=0):
+        output = staging / f"{item.title}.{choice.extension}"
+        output.write_bytes(item.media_id.encode())
+        return output
+
+    monkeypatch.setattr(engines, "download", gallery_download)
+    controller = Controller(tmp_path / "queue.db", tmp_path / "downloads")
+    try:
+        assert controller.enqueue(analysis, [first, second], choices) == 2
+        wait_for(app, lambda: all(job.status == "completed" for job in controller.jobs()))
+        gallery = tmp_path / "downloads" / "Test gallery"
+        assert (gallery / "001 - First.jpg").read_bytes() == b"first"
+        assert (gallery / "002 - Second.mp4").read_bytes() == b"second"
+    finally:
+        controller.shutdown()
+
+
+def test_transient_worker_error_retries_and_completes(app, media, tmp_path, monkeypatch):
+    analysis, item, choice = media
+    attempts = 0
+
+    def transient(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise engines.EngineError("Temporary connection failure.", retryable=True)
+        return deliver(*args, **kwargs)
+
+    monkeypatch.setattr(engines, "download", transient)
+    controller = Controller(tmp_path / "queue.db", tmp_path / "downloads")
+    try:
+        controller.enqueue(analysis, [item], {media_identity(item): choice})
+        wait_for(app, lambda: controller.jobs()[0].status == "completed")
+        assert controller.jobs()[0].attempts == 2
+        assert controller.statistics()["session"] == 8
+    finally:
+        controller.shutdown()
+
+
+def test_reserved_staging_path_preserves_existing_user_file(app, media, tmp_path):
+    analysis, item, choice = media
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+    existing = destination / ".streamvault"
+    existing.write_bytes(b"user file")
+    controller = Controller(tmp_path / "queue.db", destination)
+    try:
+        controller.enqueue(analysis, [item], {media_identity(item): choice})
+        wait_for(app, lambda: controller.jobs()[0].status == "failed")
+        assert "regular folder" in controller.jobs()[0].error
+        controller.clear_history()
+        assert existing.read_bytes() == b"user file"
+    finally:
+        controller.shutdown()
+
+
+def test_desktop_download_from_url_to_file(app, tmp_path):
+    from streamvault.ui import MainWindow
+
+    fixture = tmp_path / "served"
+    fixture.mkdir()
+    media = b"StreamVault download fixture"
+    (fixture / "sample.mp4").write_bytes(media)
+    handler = partial(SimpleHTTPRequestHandler, directory=fixture)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        destination = tmp_path / "downloads"
+        controller = Controller(tmp_path / "queue.db", destination)
+        window = MainWindow(controller)
+        window.show()
+        try:
+            window.url_input.setText(f"http://127.0.0.1:{server.server_port}/sample.mp4")
+            window.url_input.returnPressed.emit()
+            wait_for(app, window.selection_panel.isVisible)
+            assert window.estimate_labels["transfer"].text() == f"{len(media)} B"
+            window.enqueue_button.click()
+            wait_for(app, lambda: window.history_table.rowCount() == 1)
+            assert controller.jobs()[0].status == "completed"
+            assert (destination / "sample.mp4").read_bytes() == media
+        finally:
+            window.close()
+            controller.shutdown()
+            server.shutdown()
+            worker.join()
+
+
+def test_converter_uses_ffmpeg_and_publishes_file(app, tmp_path, monkeypatch):
+    from streamvault.converter import ConverterPage
+
+    if not engines.find_tool("ffmpeg"):
+        pytest.skip("FFmpeg is unavailable")
+    source, destination = tmp_path / "input.wav", tmp_path / "output.mp3"
+    with wave.open(str(source), "wb") as audio:
+        audio.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        audio.writeframes(b"\0\0" * 8000)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(destination), ""))
+    page = ConverterPage()
+    try:
+        page.source.setText(str(source))
+        page.preset.setCurrentText("MP3 audio")
+        page.convert.click()
+        wait_for(app, destination.is_file)
+        assert destination.stat().st_size > 0
+        assert page.status.text() == "Saved output.mp3."
+    finally:
+        page.shutdown()

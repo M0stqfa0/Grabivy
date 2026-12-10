@@ -1,0 +1,36 @@
+# Publishing a Windows release
+
+Run these steps from the repository root on a Windows x64 build machine. Follow the [development setup](../README.md#run-from-source), including the build extras. The [Windows build setup](../README.md#build-the-windows-packages) covers FFmpeg and the bundled tools.
+
+1. Update the version in [pyproject.toml](../pyproject.toml) and [streamvault/__init__.py](../streamvault/__init__.py). Add a matching entry to the [changelog](../CHANGELOG.md).
+2. Run the test suite and commit the changes. Push the commit to the repository. Confirm the **Windows checks** run passes.
+3. Build and smoke-test both packages from that same commit. Use a clean Windows test machine when available.
+
+```powershell
+.\scripts\prepare_windows_tools.ps1
+.\scripts\build_windows.ps1
+.\scripts\build_windows.ps1 -SingleFile
+```
+
+Launch the portable executable. Install, launch, and uninstall the setup package in a test environment. Treat a failed test or an older output file as a failed build.
+
+4. Verify the active GitHub CLI account with `gh api user --jq .login`. Set the release tag below to the version you built and create a draft from the exact source commit. Attach both executables and their SHA-256 checksums.
+
+```powershell
+$tag = 'v0.1.0' # Replace with the version being released.
+$commit = git rev-parse HEAD
+$assets = @('release/StreamVault-Setup.exe', 'dist/StreamVault-Portable.exe')
+Get-FileHash -LiteralPath $assets -Algorithm SHA256 |
+    ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) } |
+    Set-Content -Encoding ascii release/SHA256SUMS.txt
+
+gh release create $tag --draft --target $commit --title "StreamVault $tag" --notes-file CHANGELOG.md
+if ($LASTEXITCODE -ne 0) { throw 'The release draft could not be created.' }
+gh release upload $tag $assets release/SHA256SUMS.txt
+if ($LASTEXITCODE -ne 0) { throw 'One or more assets failed to upload. Retry the missing uploads.' }
+gh release view $tag --json assets,isDraft,url
+```
+
+For the release notes, you can pass a file containing only the current changelog entry.
+
+5. Confirm that the draft shows both executables and the checksum file, then publish it with `gh release edit $tag --draft=false`. Keep previous release tags and assets intact so users can download older versions.
