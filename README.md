@@ -1,16 +1,18 @@
 # Grabivy
 
-Grabivy is a Windows desktop app for downloading and organizing accessible media. It runs locally and does not require a Grabivy account, server, subscription, or paid API.
+Grabivy is a Windows download manager for direct files, media, and playlists. It runs locally and does not require a Grabivy account, server, subscription, or paid API.
 
 Get the Windows installer or the portable executable from [GitHub Releases](https://github.com/M0stqfa0/Grabivy/releases).
 
 ## Use the app
 
-1. Paste or drop a media URL in **Downloads**, or use **Add links** to enter a batch.
+1. Paste or drop a file, media, or playlist URL in **Downloads**, or use **Add multiple** to enter a batch.
    Select **Analyze** to inspect the links.
-2. Select a quality or audio format and choose items when the link contains a playlist.
+2. Keep the original format for direct files. For media pages, select a quality or audio format and choose items when the link contains a playlist.
 3. Review the estimated transfer, final file size, and peak disk use. Select the destination and queue the download.
-4. Open the completed file from Downloads or History. Interrupted downloads can be retried from the queue.
+4. Find completed downloads in **History**. Pause, resume, cancel, or change the priority of queued downloads. Byte-for-byte continuation depends on the file server.
+
+Enable **Automatically download direct file links copied to the clipboard** in **Settings** and save. When Grabivy is running, copied HTTP or HTTPS links that resolve to direct files enter the queue using the default destination. Enable **Keep downloads running in the system tray** to keep detection active when the window is closed. Use **Analyze** to review media pages and select playlist items.
 
 Use **Converter** for local video and audio files. **Statistics** shows tracked
 transfer usage and includes a manual storage calculator.
@@ -18,7 +20,7 @@ transfer usage and includes a manual storage calculator.
 Use **Light** or **Dark** in the sidebar to switch appearance immediately. Grabivy
 remembers your choice when it restarts.
 
-The app can handle direct media files and links recognized by its yt-dlp and gallery-dl engines. The available actions depend on the individual URL and the formats exposed by the site. Playlist and gallery extraction can depend on what is publicly accessible. Grabivy handles accessible downloads without bypassing DRM or sign-in restrictions.
+The app handles direct HTTP and HTTPS files and media pages recognized by yt-dlp and gallery-dl. Site support depends on the URL, accessible formats, and extractor support. Playlist and gallery extraction can depend on what is publicly accessible. Grabivy handles accessible downloads without bypassing DRM or sign-in restrictions.
 
 Size estimates use source metadata when available and may differ from the final transfer or file size. Processing can require temporary disk space in addition to the final file. Only app-tracked transfers contribute to Grabivy’s usage figures. The monthly limit stops the queue from starting new jobs after the limit is reached and lets active transfers finish.
 
@@ -56,7 +58,7 @@ Run the tests with `.\.venv\Scripts\python.exe -m pytest` from the project direc
 
 ## Build the Windows packages
 
-The build machine needs x64 Python and compatible Windows FFmpeg and FFprobe binaries. Use the environment from the source setup above. The preparation script downloads the versioned yt-dlp, gallery-dl, Deno, and Inno Setup tools into `.build-tools` after checking their SHA-256 hashes.
+The build machine needs x64 Python and Windows `tar.exe` with 7z support. Use the environment from the source setup above. The preparation script verifies and downloads the versioned tools, including a shared FFmpeg and FFprobe build, into `.build-tools`. Both packages use the Python environment's yt-dlp and gallery-dl modules.
 
 ```powershell
 .\scripts\prepare_windows_tools.ps1

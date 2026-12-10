@@ -34,14 +34,14 @@ def _restore_worker_output() -> None:
 
 def main() -> int:
     if sys.argv[1:2] == ["--internal-yt-dlp"]:
+        _restore_worker_output()
         from yt_dlp import main as yt_main
 
-        _restore_worker_output()
         return yt_main(sys.argv[2:]) or 0
     if sys.argv[1:2] == ["--internal-gallery-dl"]:
+        _restore_worker_output()
         from gallery_dl import main as gallery_main
 
-        _restore_worker_output()
         del sys.argv[1]
         return gallery_main() or 0
 
@@ -52,6 +52,7 @@ def main() -> int:
     from grabivy import __version__
     from grabivy.controller import Controller
     from grabivy.converter import ConverterPage
+    from grabivy.engines import _run_gallery, _run_yt, find_tool
     from grabivy.ui import MainWindow
     from grabivy.updates import PORTABLE_BUILD_MARKER
 
@@ -75,6 +76,22 @@ def main() -> int:
         return 1
     log = RotatingFileHandler(app_data / "grabivy.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[log], format="%(asctime)s %(levelname)s %(message)s")
+
+    if smoke and getattr(sys, "frozen", False):
+        import subprocess
+        from threading import Event
+
+        for run in (_run_yt, _run_gallery):
+            output = []
+            run(["--version"], Event(), output.append)
+            if not any(line[:1].isdigit() for line in output):
+                raise RuntimeError(f"{run.__name__} did not return a version.")
+        for name in ("ffmpeg", "ffprobe", "deno"):
+            tool = find_tool(name)
+            if not tool:
+                raise RuntimeError(f"{name} is missing from the runtime.")
+            version_flag = "--version" if name == "deno" else "-version"
+            subprocess.run([tool, version_flag], check=True, capture_output=True, timeout=30)
 
     downloads = (
         app_data / "downloads" if temporary else Path(

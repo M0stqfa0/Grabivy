@@ -13,6 +13,8 @@ FFmpeg and FFprobe
   https://ffmpeg.org/legal.html
   https://ffmpeg.org/download.html
   https://www.gyan.dev/ffmpeg/builds/
+  https://github.com/GyanD/codexffmpeg/releases/tag/9.1
+  https://github.com/FFmpeg/FFmpeg/commit/74e4393595
 yt-dlp and its packaged dependencies
   https://github.com/yt-dlp/yt-dlp/releases
   https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt
