@@ -3,7 +3,7 @@
 Run these steps from the repository root on a Windows x64 build machine. Follow the [development setup](../README.md#run-from-source), including the build extras. The [Windows build setup](../README.md#build-the-windows-packages) covers FFmpeg and the bundled tools.
 
 1. Update the version in [pyproject.toml](../pyproject.toml) and [streamvault/__init__.py](../streamvault/__init__.py). Add a matching entry to the [changelog](../CHANGELOG.md).
-2. Run the test suite and commit the changes. Push the commit to the repository. Confirm the **Windows checks** run passes.
+2. Run the test suite and commit the changes. Push the commit to the repository. Confirm the **Windows checks** run passes. If GitHub does not start a runner, use **Actions → Windows checks → Run workflow** to retry. Keep the local Windows test and smoke results with the release notes if the hosted runner remains unavailable.
 3. Build and smoke-test both packages from that same commit. Use a clean Windows test machine when available.
 
 ```powershell
