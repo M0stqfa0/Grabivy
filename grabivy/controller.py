@@ -35,6 +35,7 @@ class Controller(QObject):
     completed = Signal(str)
     batch_analysis_finished = Signal(object)
     _analysis_result = Signal(object, object)
+    _clipboard_result = Signal(object, object)
     _progress_result = Signal(str, object)
     _download_result = Signal(str, object, object)
 
@@ -48,6 +49,7 @@ class Controller(QObject):
             "rate_limit": 0,
             "theme": "light",
             "clipboard": False,
+            "clipboard_auto": False,
             "tray": False,
             "notifications": True,
             "monthly_limit": 0,
@@ -55,6 +57,8 @@ class Controller(QObject):
         self._jobs = {job.id: job for job in self.store.jobs()}
         self._pool = ThreadPoolExecutor(max_workers=9, thread_name_prefix="grabivy")
         self._analysis_stop: Event | None = None
+        self._clipboard_stop: Event | None = None
+        self._clipboard_pending: dict[str, None] = {}
         self._running: dict[str, Event] = {}
         self._stopping: dict[str, str] = {}
         self._delayed: set[str] = set()
@@ -62,6 +66,7 @@ class Controller(QObject):
         self._session_bytes = 0
         self._closing = False
         self._analysis_result.connect(self._on_analysis, Qt.ConnectionType.QueuedConnection)
+        self._clipboard_result.connect(self._on_clipboard, Qt.ConnectionType.QueuedConnection)
         self._progress_result.connect(self._on_progress, Qt.ConnectionType.QueuedConnection)
         self._download_result.connect(self._on_download, Qt.ConnectionType.QueuedConnection)
         self._recover()
@@ -109,10 +114,10 @@ class Controller(QObject):
             return
         urls = tuple(dict.fromkeys(url.split()))
         if not urls:
-            self.notice.emit("Paste a media URL to analyze.")
+            self.notice.emit("Paste a download URL to analyze.")
             return
         if any(not self._valid_url(value) for value in urls):
-            self.notice.emit("Enter HTTP or HTTPS media URLs without embedded credentials.")
+            self.notice.emit("Enter HTTP or HTTPS URLs without embedded credentials.")
             return
         event = Event()
         self._analysis_stop = event
@@ -122,6 +127,50 @@ class Controller(QObject):
     def cancel_analysis(self) -> None:
         if self._analysis_stop is not None:
             self._analysis_stop.set()
+
+    def capture_clipboard(self, urls: list[str]) -> None:
+        if self._closing or not self.settings["clipboard_auto"]:
+            return
+        for url in urls:
+            if len(self._clipboard_pending) == 20:
+                break
+            if self._valid_url(url):
+                self._clipboard_pending[url] = None
+        self._start_clipboard_probe()
+
+    def _start_clipboard_probe(self) -> None:
+        if self._clipboard_stop is not None or not self._clipboard_pending:
+            return
+        event = Event()
+        self._clipboard_stop = event
+        urls = tuple(self._clipboard_pending)
+        self._clipboard_pending.clear()
+        self._pool.submit(self._inspect_clipboard, urls, event)
+
+    def _inspect_clipboard(self, urls: tuple[str, ...], event: Event) -> None:
+        for url in urls:
+            if event.is_set():
+                break
+            try:
+                result = engines.probe_file(url, event)
+            except engines.DownloadCancelled:
+                break
+            except engines.EngineError:
+                continue
+            except Exception:
+                LOGGER.exception("Clipboard file detection failed")
+                continue
+            self._clipboard_result.emit(event, result)
+        self._clipboard_result.emit(event, None)
+
+    def _on_clipboard(self, event: Event, result: Analysis | None) -> None:
+        if result is None:
+            self._clipboard_stop = None
+            if not self._closing and self.settings["clipboard_auto"]:
+                self._start_clipboard_probe()
+        elif not self._closing and self.settings["clipboard_auto"] and not event.is_set():
+            (item,) = result.items
+            self.enqueue(result, [item], {media_identity(item): item.formats[0]})
 
     @staticmethod
     def _valid_url(value: str) -> bool:
@@ -480,6 +529,10 @@ class Controller(QObject):
                 updates[key] = max(0, int(str(updates[key])))
         self.store.update_settings(updates)
         self.settings.update(updates)
+        if not self.settings["clipboard_auto"]:
+            self._clipboard_pending.clear()
+            if self._clipboard_stop is not None:
+                self._clipboard_stop.set()
         self.settings_changed.emit()
         self._schedule()
 
@@ -515,6 +568,8 @@ class Controller(QObject):
         self._closing = True
         self._schedule_timer.stop()
         self.cancel_analysis()
+        if self._clipboard_stop is not None:
+            self._clipboard_stop.set()
         for job_id, event in self._running.items():
             self._stopping.setdefault(job_id, "queued")
             event.set()

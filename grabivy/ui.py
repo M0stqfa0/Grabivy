@@ -144,7 +144,7 @@ def _duration(seconds: float | None) -> str:
     return f"{minutes}:{remainder:02d}"
 
 
-def _media_urls(text: str) -> list[str]:
+def _download_urls(text: str) -> list[str]:
     urls = []
     for part in text.split():
         try:
@@ -340,6 +340,7 @@ class MainWindow(QMainWindow):
         self._focus_url_shortcut = QShortcut(QKeySequence("Ctrl+L"), self)
         self._focus_url_shortcut.activated.connect(self._focus_url)
         self._load_settings()
+        QApplication.clipboard().dataChanged.connect(self._capture_clipboard)
         self._refresh_jobs()
         self.url_input.setFocus()
 
@@ -417,7 +418,7 @@ class MainWindow(QMainWindow):
         entry_layout.setSpacing(12)
         self.url_input = QLineEdit()
         self.url_input.setObjectName("urlInput")
-        self.url_input.setAccessibleName("Media URL")
+        self.url_input.setAccessibleName("Download URL")
         self.url_input.setPlaceholderText("Paste or drop a link here")
         self.url_input.setClearButtonEnabled(True)
         self.url_input.setMaxLength(1_000_000)
@@ -436,7 +437,7 @@ class MainWindow(QMainWindow):
         self.capture_heading.setLayout(capture_heading)
         entry_layout.addWidget(self.capture_heading)
         self.paste_button = _button("Paste")
-        self.paste_button.setAccessibleName("Paste media link from clipboard")
+        self.paste_button.setAccessibleName("Paste download link from clipboard")
         self.paste_button.clicked.connect(self._paste_links)
         self.analyze_button = _button("Analyze", primary=True)
         self.analyze_button.setMinimumWidth(120)
@@ -446,7 +447,7 @@ class MainWindow(QMainWindow):
         input_row.addWidget(self.paste_button)
         input_row.addWidget(self.analyze_button)
         entry_layout.addLayout(input_row)
-        self.input_feedback = _label("Video, audio, images, and playlists", "feedback", True)
+        self.input_feedback = _label("Direct files, media pages, and playlists", "feedback", True)
         shortcut = _label("Ctrl+L to focus", "small")
         self.capture_footer = QWidget()
         capture_footer = _row()
@@ -765,11 +766,17 @@ class MainWindow(QMainWindow):
         self.settings_theme.addItem("Dark", "dark")
         self.settings_theme.activated.connect(lambda _: self._change_theme(self.settings_theme.currentData()))
         self.settings_clipboard = QCheckBox("Offer links copied to the clipboard")
+        self.settings_clipboard_auto = QCheckBox("Automatically download direct file links copied to the clipboard")
+        self.settings_clipboard_auto.setToolTip(
+            "Check copied HTTP or HTTPS links while Grabivy runs, including in the system tray. "
+            "Detected files go to your default download folder."
+        )
         self.settings_tray = QCheckBox("Keep downloads running in the system tray")
         self.settings_notifications = QCheckBox("Show Windows download completion notifications")
         form = QFormLayout()
         form.addRow("Theme", self.settings_theme)
         form.addRow(self.settings_clipboard)
+        form.addRow(self.settings_clipboard_auto)
         form.addRow(self.settings_tray)
         form.addRow(self.settings_notifications)
         layout.addLayout(form)
@@ -896,10 +903,10 @@ class MainWindow(QMainWindow):
         self.batch_button.setEnabled(not busy)
         self.paste_button.setEnabled(not busy)
         if busy:
-            self._feedback(self.input_feedback, "Reading media information…")
+            self._feedback(self.input_feedback, "Checking the download link…")
 
     def _paste_links(self) -> None:
-        urls = _media_urls(QApplication.clipboard().text())
+        urls = _download_urls(QApplication.clipboard().text())
         if not urls:
             self._feedback(self.input_feedback, "Copy an HTTP or HTTPS link, then select Paste.", "warning")
             return
@@ -925,9 +932,9 @@ class MainWindow(QMainWindow):
         dialog.setWindowTitle("Add links")
         dialog.resize(560, 300)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(_label("Paste several media URLs, one per line.", "muted"))
+        layout.addWidget(_label("Paste several download URLs, one per line.", "muted"))
         editor = QPlainTextEdit()
-        editor.setAccessibleName("Media URLs")
+        editor.setAccessibleName("Download URLs")
         editor.setPlaceholderText("https://…")
         editor.setPlainText(self.url_input.text().replace(" ", "\n"))
         layout.addWidget(editor, 1)
@@ -1208,6 +1215,7 @@ class MainWindow(QMainWindow):
             rate_limit=self.settings_rate.value() * 1000,
             theme=self.settings_theme.currentData(),
             clipboard=self.settings_clipboard.isChecked(),
+            clipboard_auto=self.settings_clipboard_auto.isChecked(),
             tray=self.settings_tray.isChecked(),
             notifications=self.settings_notifications.isChecked(),
             monthly_limit=round(self.settings_monthly.value() * 1_000_000_000),
@@ -1263,6 +1271,7 @@ class MainWindow(QMainWindow):
         self.settings_concurrency.setValue(int(settings["concurrency"]))
         self.settings_rate.setValue(int(settings.get("rate_limit", 0)) // 1000)
         self.settings_clipboard.setChecked(bool(settings.get("clipboard")))
+        self.settings_clipboard_auto.setChecked(bool(settings.get("clipboard_auto")))
         self.settings_tray.setChecked(bool(settings.get("tray")))
         self.settings_notifications.setChecked(bool(settings.get("notifications", True)))
         self.settings_monthly.setValue(int(settings.get("monthly_limit", 0)) / 1_000_000_000)
@@ -1430,16 +1439,20 @@ class MainWindow(QMainWindow):
             return
         self._clipboard_seen = text
         if not self.url_input.text() and not self.analysis and not self._analysis_in_progress:
-            urls = _media_urls(text)
+            urls = _download_urls(text)
             if urls:
                 self.url_input.setText(" ".join(urls))
                 self._feedback(self.input_feedback, "Link from your clipboard. Select Analyze to review it.")
+
+    def _capture_clipboard(self) -> None:
+        if self.controller.settings["clipboard_auto"]:
+            self.controller.capture_clipboard(_download_urls(QApplication.clipboard().text()))
 
     @staticmethod
     def _drop_urls(event) -> list[str]:
         mime = event.mimeData()
         from_mime = " ".join(url.toString(QUrl.ComponentFormattingOption.FullyEncoded) for url in mime.urls())
-        return _media_urls(from_mime or mime.text())
+        return _download_urls(from_mime or mime.text())
 
     def dragEnterEvent(self, event) -> None:
         if not self._analysis_in_progress and self._drop_urls(event):
