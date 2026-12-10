@@ -39,6 +39,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+Type: files; Name: "{app}\_internal\bin\ffmpeg.exe"
+Type: files; Name: "{app}\_internal\bin\ffprobe.exe"
 Type: files; Name: "{app}\_internal\bin\yt-dlp.exe"
 Type: files; Name: "{app}\_internal\bin\gallery-dl.exe"
 Type: filesandordirs; Name: "{app}\_internal\numpy"

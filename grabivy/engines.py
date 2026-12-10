@@ -71,7 +71,7 @@ def find_tool(name: str) -> str | None:
     interpreter_dir = Path(sys.executable).parent
     if getattr(sys, "frozen", False):
         bundle_dir = Path(getattr(sys, "_MEIPASS", interpreter_dir))
-        paths = (interpreter_dir / "bin", bundle_dir / "bin")
+        paths = (interpreter_dir / "bin", bundle_dir / "bin", bundle_dir)
     else:
         app_dir = Path(__file__).resolve().parent.parent
         paths = (app_dir / "bin", app_dir / ".build-tools" / "bin", interpreter_dir)

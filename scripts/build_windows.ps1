@@ -32,7 +32,6 @@ function Find-Tool([string]$Name) {
     return $file.FullName
 }
 
-$tools = @('ffmpeg.exe', 'ffprobe.exe', 'deno.exe')
 $buildDir = Join-Path $project 'build'
 $output = Join-Path $project 'dist'
 $release = Join-Path $project 'release'
@@ -85,16 +84,20 @@ VSVersionInfo(
         Set-Content -LiteralPath $portableMarker -Value 'portable' -Encoding ascii
         $pyInstallerArgs += @('--add-data', "${portableMarker}:.")
     }
-    foreach ($tool in $tools) {
+    $deno = Find-Tool 'deno.exe'
+    $pyInstallerArgs += @('--add-data', "${deno}:bin")
+    # PyInstaller discovers shared FFmpeg DLLs at the runtime root. Put both
+    # executables there too so Windows finds the same copy when launched.
+    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
         $path = Find-Tool $tool
-        $pyInstallerArgs += @('--add-data', "${path}:bin")
+        $pyInstallerArgs += @('--add-data', "${path}:.")
     }
     $ffmpegDirectory = Split-Path -Parent (Find-Tool 'ffmpeg.exe')
     $ffmpegLibraries = Get-ChildItem -LiteralPath $ffmpegDirectory -Filter '*.dll' | Where-Object {
         $_.Name -match '^(av(codec|device|filter|format|util)|postproc|swresample|swscale)-\d+\.dll$'
     }
     foreach ($library in $ffmpegLibraries) {
-        $pyInstallerArgs += @('--add-data', "$($library.FullName):bin")
+        $pyInstallerArgs += @('--add-data', "$($library.FullName):.")
     }
     if (Test-Path -LiteralPath $runtimeLicenses -PathType Container) {
         $pyInstallerArgs += @('--add-data', "${runtimeLicenses}:licenses")
