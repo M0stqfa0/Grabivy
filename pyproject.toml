@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grabivy"
-version = "0.1.0"
+version = "0.1.1"
 description = "A local Windows desktop media downloader with a persistent queue and download estimates."
 authors = [{ name = "Mostafa Yasser (M0stqfa)" }]
 readme = "README.md"

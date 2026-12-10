@@ -33,4 +33,6 @@ gh release view $tag --json assets,isDraft,url
 
 For the release notes, you can pass a file containing only the current changelog entry.
 
+Keep stable tags in the `vMAJOR.MINOR.PATCH` format and preserve both asset names. Grabivy's **Check for updates** uses the published stable tag and the matching asset to select the download.
+
 5. Confirm that the draft shows both executables and the checksum file, then publish it with `gh release edit $tag --draft=false`. Keep previous release tags and assets intact so users can download older versions.

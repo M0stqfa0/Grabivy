@@ -1,5 +1,6 @@
 """Exercise worker delivery, persistence, and recovery across process lifecycles."""
 
+import json
 import wave
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -271,6 +272,57 @@ def test_theme_switch_preserves_unsaved_settings_and_persists(app, tmp_path):
         assert reopened.settings["destination"] == str(destination)
     finally:
         reopened.shutdown()
+
+
+@pytest.mark.parametrize("portable,filename", [(False, "Grabivy-Setup.exe"), (True, "Grabivy-Portable.exe")])
+def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypatch, portable, filename):
+    from grabivy import ui
+
+    fixture = tmp_path / "release.json"
+    release_url = "https://github.com/M0stqfa0/Grabivy/releases/download/v0.1.10"
+    release = {
+        "tag_name": "v0.1.10", "draft": False, "prerelease": False,
+        "assets": [
+            {"name": name, "state": "uploaded", "browser_download_url": f"{release_url}/{name}"}
+            for name in ("Grabivy-Setup.exe", "Grabivy-Portable.exe")
+        ],
+    }
+    fixture.write_text(json.dumps(release), encoding="utf-8")
+    opened = []
+
+    def open_download(url):
+        opened.append(url.toString())
+        return True
+
+    monkeypatch.setattr(ui, "__version__", "0.1.9")
+    monkeypatch.setattr(ui.QDesktopServices, "openUrl", open_download)
+    handler = partial(SimpleHTTPRequestHandler, directory=tmp_path)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        monkeypatch.setattr(ui, "LATEST_RELEASE_API", f"http://127.0.0.1:{server.server_port}/release.json")
+        controller = Controller(tmp_path / "queue.db", tmp_path / "downloads")
+        window = ui.MainWindow(controller, portable=portable)
+        try:
+            window.navigation["Settings"].click()
+            window.check_updates.click()
+            wait_for(app, window.check_updates.isEnabled)
+            assert window.update_status.text() == "Version 0.1.10 is available."
+            assert not window.download_update.isHidden()
+            window.download_update.click()
+            assert opened == [f"{release_url}/{filename}"]
+
+            next(asset for asset in release["assets"] if asset["name"] == filename)["state"] = "starter"
+            fixture.write_text(json.dumps(release), encoding="utf-8")
+            window.check_updates.click()
+            wait_for(app, window.check_updates.isEnabled)
+            assert "download isn’t ready" in window.update_status.text()
+            assert window.download_update.isHidden()
+        finally:
+            window.close()
+            controller.shutdown()
+            server.shutdown()
+            worker.join()
 
 
 def test_converter_uses_ffmpeg_and_publishes_file(app, tmp_path, monkeypatch):

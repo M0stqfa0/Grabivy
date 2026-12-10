@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Added **Check for updates** in Settings. Grabivy checks the latest stable GitHub release and offers the matching Windows installer or portable download.
+
 ## 0.1.0
 
 - Analyze direct media URLs, public videos, playlists, and galleries supported by the bundled extractors.

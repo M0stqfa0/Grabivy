@@ -53,6 +53,7 @@ def main() -> int:
     from grabivy.controller import Controller
     from grabivy.converter import ConverterPage
     from grabivy.ui import MainWindow
+    from grabivy.updates import PORTABLE_BUILD_MARKER
 
     app = QApplication([sys.argv[0]])
     app.setStyle("Fusion")
@@ -81,7 +82,8 @@ def main() -> int:
         ) / "Grabivy"
     )
     controller = Controller(app_data / "grabivy.sqlite3", downloads)
-    window = MainWindow(controller)
+    portable = getattr(sys, "frozen", False) and Path(__file__).with_name(PORTABLE_BUILD_MARKER).is_file()
+    window = MainWindow(controller, portable=portable)
     icon_path = Path(__file__).parent / "assets" / "grabivy.ico"
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))

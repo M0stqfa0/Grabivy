@@ -77,6 +77,11 @@ VSVersionInfo(
 )
 "@ | Set-Content -LiteralPath $versionFile -Encoding utf8
     $pyInstallerArgs += @('--version-file', $versionFile)
+    if ($SingleFile) {
+        $portableMarker = Join-Path $buildDir 'grabivy-portable-build'
+        Set-Content -LiteralPath $portableMarker -Value 'portable' -Encoding ascii
+        $pyInstallerArgs += @('--add-data', "${portableMarker}:.")
+    }
     foreach ($tool in $tools) {
         $path = Find-Tool $tool
         $pyInstallerArgs += @('--add-binary', "${path}:bin")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -66,10 +67,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import __version__
 from .converter import ConverterPage
 from .engines import is_media_filename, supported_pause
 from .models import Analysis, FormatChoice, MediaItem, media_identity
 from .theme import PALETTES, app_icon, nav_icon, stylesheet
+from .updates import LATEST_RELEASE_API, available_update
 
 STATUS_LABELS = {
     "queued": "Queued",
@@ -270,9 +273,11 @@ class JobTable(QTableWidget):
 class MainWindow(QMainWindow):
     """Main window driven by the download controller on the Qt event loop."""
 
-    def __init__(self, controller) -> None:
+    def __init__(self, controller, *, portable: bool = False) -> None:
         super().__init__()
         self.controller = controller
+        self._portable = portable
+        self._update_url: str | None = None
         self.analysis = None
         self._jobs = {}
         self.batch_analyses: list[Analysis] = []
@@ -770,6 +775,20 @@ class MainWindow(QMainWindow):
         layout.addLayout(form)
         content.addWidget(preferences)
 
+        updates, layout = _box()
+        self.check_updates = _button("Check for updates")
+        self.check_updates.clicked.connect(self._check_for_updates)
+        layout.addLayout(_row(_label("Updates", "sectionTitle"), None, self.check_updates))
+        layout.addWidget(_label(f"Current version {__version__}", "muted"))
+        self.update_status = _label("", "feedback", True)
+        self.update_status.hide()
+        download_label = "Download portable update" if self._portable else "Download installer"
+        self.download_update = _button(download_label, primary=True)
+        self.download_update.clicked.connect(self._download_update)
+        self.download_update.hide()
+        layout.addLayout(_row(self.update_status, None, self.download_update))
+        content.addWidget(updates)
+
         diagnostics, layout = _box()
         open_logs = _button("Open log folder")
         open_logs.clicked.connect(self._open_logs)
@@ -783,6 +802,59 @@ class MainWindow(QMainWindow):
         content.addWidget(_label(notice.read_text(encoding="utf-8").strip(), "small", True))
         content.addStretch()
         return page
+
+    def _check_for_updates(self) -> None:
+        self.check_updates.setEnabled(False)
+        self._update_url = None
+        self.download_update.hide()
+        self.update_status.show()
+        self._feedback(self.update_status, "Checking GitHub for updates…")
+
+        request = QNetworkRequest(QUrl(LATEST_RELEASE_API))
+        request.setRawHeader(b"Accept", b"application/vnd.github+json")
+        request.setRawHeader(b"User-Agent", f"Grabivy/{__version__}".encode("ascii"))
+        request.setAttribute(
+            QNetworkRequest.Attribute.RedirectPolicyAttribute,
+            QNetworkRequest.RedirectPolicy.SameOriginRedirectPolicy,
+        )
+        request.setTransferTimeout(15000)
+        reply = self._network.get(request)
+        limit = 2 * 1024 * 1024
+        reply.setReadBufferSize(limit + 1)
+        reply.readyRead.connect(lambda: reply.abort() if reply.bytesAvailable() > limit else None)
+        reply.finished.connect(lambda: self._update_check_finished(reply, limit))
+
+    def _update_check_finished(self, reply: QNetworkReply, limit: int) -> None:
+        try:
+            if reply.error() != QNetworkReply.NetworkError.NoError or reply.bytesAvailable() > limit:
+                self._feedback(self.update_status, "Couldn’t check GitHub. Try again in a moment.", "warning")
+                return
+            try:
+                release = json.loads(bytes(reply.readAll()))
+                update = available_update(release, __version__, portable=self._portable)
+            except ValueError:
+                self._feedback(self.update_status, "GitHub returned unexpected release information.", "warning")
+                return
+
+            if update is None:
+                self._feedback(self.update_status, "You’re up to date.", "success")
+                return
+            version, self._update_url = update
+            if self._update_url is None:
+                self._feedback(
+                    self.update_status, f"Version {version} is available. Your Windows download isn’t ready yet.",
+                    "warning",
+                )
+                return
+            self._feedback(self.update_status, f"Version {version} is available.", "success")
+            self.download_update.show()
+        finally:
+            self.check_updates.setEnabled(True)
+            reply.deleteLater()
+
+    def _download_update(self) -> None:
+        if self._update_url and not QDesktopServices.openUrl(QUrl(self._update_url)):
+            self._feedback(self.update_status, "Couldn’t open the download in your browser.", "warning")
 
     def _focus_url(self) -> None:
         self._show_page("Downloads")
