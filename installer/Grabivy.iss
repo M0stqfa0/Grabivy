@@ -10,7 +10,9 @@
 AppId={{E483719B-B91D-4148-B825-22BEFE831253}
 AppName=Grabivy
 AppVersion={#MyAppVersion}
-AppPublisher=Grabivy
+AppPublisher=Mostafa Yasser (M0stqfa)
+AppCopyright=Copyright (c) 2026 Mostafa Yasser (M0stqfa)
+VersionInfoCopyright=Copyright (c) 2026 Mostafa Yasser (M0stqfa)
 DefaultDirName={localappdata}\Programs\Grabivy
 DefaultGroupName=Grabivy
 DisableProgramGroupPage=yes

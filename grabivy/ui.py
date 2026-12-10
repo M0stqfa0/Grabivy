@@ -779,6 +779,8 @@ class MainWindow(QMainWindow):
         save = _button("Save settings", primary=True)
         save.clicked.connect(self._save_settings)
         content.addLayout(_row(self.settings_notice, None, save))
+        notice = Path(__file__).with_name("assets") / "copyright.txt"
+        content.addWidget(_label(notice.read_text(encoding="utf-8").strip(), "small", True))
         content.addStretch()
         return page
 

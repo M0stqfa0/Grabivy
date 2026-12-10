@@ -67,3 +67,5 @@ The build machine needs x64 Python and compatible Windows FFmpeg and FFprobe bin
 `build_windows.ps1 -SkipInstaller` builds just the standalone folder. `build_windows.ps1 -InstallerOnly` packages an existing standalone folder. Use `-ToolsDirectory` to supply different runtime executables and `-InnoCompiler` to supply a different Inno Setup 6 compiler. Runtime notices and any extra license files under `.build-tools/licenses` are included with the application. The packages created by this script are unsigned.
 
 See the [changelog](CHANGELOG.md) for release history and the [release checklist](docs/RELEASING.md) for publishing updates.
+
+Copyright © 2026 Mostafa Yasser (M0stqfa). See [Grabivy copyright](COPYRIGHT.md) and [third-party notices](installer/Third-Party-Notices.txt).

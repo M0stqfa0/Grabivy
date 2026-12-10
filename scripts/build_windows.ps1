@@ -52,6 +52,31 @@ $pyInstallerArgs = @(
     '--add-data', "${runtimeNotices}:licenses"
 )
 if (-not $InstallerOnly) {
+    $numericVersion = [regex]::Match($version, '^\d+\.\d+\.\d+').Value
+    if (-not $numericVersion) { throw 'The Windows version resource needs major, minor, and patch numbers.' }
+    $versionTuple = $numericVersion.Replace('.', ', ') + ', 0'
+    $notice = (Get-Content -LiteralPath (Join-Path $assets 'copyright.txt') -Raw -Encoding utf8).Trim()
+    New-Item -ItemType Directory -Path $buildDir -Force | Out-Null
+    $versionFile = Join-Path $buildDir "$appName-version.txt"
+    @"
+VSVersionInfo(
+    ffi=FixedFileInfo(filevers=($versionTuple), prodvers=($versionTuple), mask=0x3f,
+                      flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+    kids=[
+        StringFileInfo([StringTable('040904B0', [
+            StringStruct('CompanyName', 'Mostafa Yasser (M0stqfa)'),
+            StringStruct('FileDescription', 'Grabivy'),
+            StringStruct('FileVersion', '$version'),
+            StringStruct('LegalCopyright', '$notice'),
+            StringStruct('OriginalFilename', '$appName.exe'),
+            StringStruct('ProductName', 'Grabivy'),
+            StringStruct('ProductVersion', '$version'),
+        ])]),
+        VarFileInfo([VarStruct('Translation', [1033, 1200])]),
+    ],
+)
+"@ | Set-Content -LiteralPath $versionFile -Encoding utf8
+    $pyInstallerArgs += @('--version-file', $versionFile)
     foreach ($tool in $tools) {
         $path = Find-Tool $tool
         $pyInstallerArgs += @('--add-binary', "${path}:bin")
