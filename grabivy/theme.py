@@ -66,6 +66,7 @@ PALETTES = {
 def stylesheet(theme: str) -> str:
     p = PALETTES.get(theme, PALETTES["light"])
     arrow = Path(__file__).with_name("assets") / f"chevron-{theme}.png"
+    up_arrow = arrow.with_name(f"chevron-up-{theme}.png")
     return f"""
         QWidget {{
             font-family: "Segoe UI", "Noto Sans", sans-serif;
@@ -142,6 +143,46 @@ def stylesheet(theme: str) -> str:
         QComboBox {{ combobox-popup: 0; }}
         QComboBox::drop-down {{ border: none; width: 24px; }}
         QComboBox::down-arrow {{ image: url("{arrow.as_posix()}"); width: 12px; height: 8px; }}
+        QSpinBox, QDoubleSpinBox {{ padding-right: 36px; }}
+        QSpinBox::up-button, QSpinBox::down-button,
+        QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
+            subcontrol-origin: border; width: 28px; height: 17px;
+            background: {p["subtle"]}; border: 1px solid {p["border"]};
+        }}
+        QSpinBox::up-button, QDoubleSpinBox::up-button {{
+            subcontrol-position: top right; border-top-right-radius: 8px;
+        }}
+        QSpinBox::down-button, QDoubleSpinBox::down-button {{
+            subcontrol-position: bottom right; border-bottom-right-radius: 8px;
+        }}
+        QSpinBox::up-button:hover, QSpinBox::down-button:hover,
+        QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {{
+            background: {p["soft_accent"]};
+        }}
+        QSpinBox::up-button:pressed, QSpinBox::down-button:pressed,
+        QDoubleSpinBox::up-button:pressed, QDoubleSpinBox::down-button:pressed {{
+            background: {p["track"]};
+        }}
+        QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+            image: url("{up_arrow.as_posix()}"); width: 12px; height: 8px;
+        }}
+        QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+            image: url("{arrow.as_posix()}"); width: 12px; height: 8px;
+        }}
+        QSpinBox::up-arrow:disabled, QSpinBox::down-arrow:disabled,
+        QDoubleSpinBox::up-arrow:disabled, QDoubleSpinBox::down-arrow:disabled {{
+            image: none;
+        }}
+        QSpinBox::up-button:off, QSpinBox::down-button:off,
+        QDoubleSpinBox::up-button:off, QDoubleSpinBox::down-button:off {{
+            background: {p["surface"]};
+        }}
+        QSpinBox::up-arrow:off, QDoubleSpinBox::up-arrow:off {{
+            image: url("{arrow.with_name('chevron-up-disabled.png').as_posix()}");
+        }}
+        QSpinBox::down-arrow:off, QDoubleSpinBox::down-arrow:off {{
+            image: url("{arrow.with_name('chevron-disabled.png').as_posix()}");
+        }}
         QPushButton {{ font-weight: 600; }}
         QPushButton:hover {{ background: {p["subtle"]}; border-color: {p["highlight"]}; }}
         QPushButton:pressed {{ background: {p["soft_accent"]}; }}
