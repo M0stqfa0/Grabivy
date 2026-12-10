@@ -284,6 +284,8 @@ class MainWindow(QMainWindow):
         self._clipboard_seen = ""
         self._last_output: Path | None = None
         self._current_page = "Downloads"
+        self._active_theme = ""
+        self._loaded_preferences: dict | None = None
         self.setWindowTitle("Grabivy")
         self.setWindowIcon(app_icon())
         self.setMinimumSize(860, 620)
@@ -339,9 +341,9 @@ class MainWindow(QMainWindow):
     def _sidebar(self) -> tuple[QFrame, dict[str, QPushButton]]:
         panel = QFrame()
         panel.setObjectName("sidebar")
-        panel.setFixedWidth(205)
+        panel.setFixedWidth(188)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(15, 28, 15, 20)
+        layout.setContentsMargins(16, 26, 16, 19)
         layout.setSpacing(5)
         mark = _label()
         mark.setPixmap(app_icon().pixmap(31, 31))
@@ -350,19 +352,40 @@ class MainWindow(QMainWindow):
         brand_box = _row(mark, brand)
         brand_box.setSpacing(8)
         layout.addLayout(brand_box)
-        layout.addSpacing(29)
+        layout.addSpacing(24)
         navigation = {}
         group = QButtonGroup(panel)
         for name in ("Downloads", "History", "Converter", "Statistics", "Settings"):
             button = _button(name)
+            button.setObjectName("navItem")
             button.setCheckable(True)
-            button.setIcon(nav_icon(name))
+            button.setIconSize(QSize(18, 18))
             group.addButton(button)
             navigation[name] = button
             layout.addWidget(button)
         layout.addStretch()
         self.sidebar_status = _label("No active downloads", "sidebarMeta")
+        self.sidebar_status.setWordWrap(True)
         layout.addWidget(self.sidebar_status)
+        layout.addSpacing(6)
+        switch = QFrame()
+        switch.setObjectName("themeSwitch")
+        theme_layout = QHBoxLayout(switch)
+        theme_layout.setContentsMargins(3, 3, 3, 3)
+        theme_layout.setSpacing(3)
+        theme_group = QButtonGroup(switch)
+        self.theme_buttons: dict[str, QPushButton] = {}
+        for theme in ("light", "dark"):
+            button = _button(theme.title())
+            button.setObjectName("themeOption")
+            button.setAccessibleName(f"{theme.title()} theme")
+            button.setIconSize(QSize(13, 13))
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, choice=theme: self._change_theme(choice))
+            theme_group.addButton(button)
+            self.theme_buttons[theme] = button
+            theme_layout.addWidget(button, 1)
+        layout.addWidget(switch)
         return panel, navigation
 
     @staticmethod
@@ -373,8 +396,8 @@ class MainWindow(QMainWindow):
         body = QWidget()
         body.setObjectName("scrollBody")
         content = QVBoxLayout(body)
-        content.setContentsMargins(32, 24, 32, 24)
-        content.setSpacing(13)
+        content.setContentsMargins(30, 24, 30, 24)
+        content.setSpacing(15)
         content.addWidget(_label(title, "title"))
         if description:
             content.addWidget(_label(description, "muted", wrap=True))
@@ -383,38 +406,77 @@ class MainWindow(QMainWindow):
 
     def _downloads_page(self) -> QScrollArea:
         page, content = self._page("Downloads", "")
-        entry, entry_layout = _box()
+        entry, entry_layout = _box("capture")
+        self.capture_layout = entry_layout
+        entry_layout.setContentsMargins(20, 17, 20, 17)
+        entry_layout.setSpacing(12)
         self.url_input = QLineEdit()
         self.url_input.setObjectName("urlInput")
         self.url_input.setAccessibleName("Media URL")
-        self.url_input.setPlaceholderText("https://…")
+        self.url_input.setPlaceholderText("Paste or drop a link here")
         self.url_input.setClearButtonEnabled(True)
         self.url_input.setMaxLength(1_000_000)
         self.url_input.returnPressed.connect(self._submit_url)
-        url_label = _label("Media URL")
-        url_label.setBuddy(self.url_input)
-        self.batch_button = _button("Add links")
+        self.capture_mark = _label("", "iconTile")
+        self.capture_mark.setFixedSize(40, 40)
+        self.capture_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        capture_title = _label("Add a link", "captureTitle")
+        capture_title.setBuddy(self.url_input)
+        self.batch_button = _button("Add multiple")
         self.batch_button.setToolTip("Paste several URLs to review together")
         self.batch_button.clicked.connect(self._batch_dialog)
-        entry_layout.addLayout(_row(url_label, None, self.batch_button))
+        self.capture_heading = QWidget()
+        capture_heading = _row(self.capture_mark, capture_title, None, self.batch_button)
+        capture_heading.setContentsMargins(0, 0, 0, 0)
+        self.capture_heading.setLayout(capture_heading)
+        entry_layout.addWidget(self.capture_heading)
+        self.paste_button = _button("Paste")
+        self.paste_button.setAccessibleName("Paste media link from clipboard")
+        self.paste_button.clicked.connect(self._paste_links)
         self.analyze_button = _button("Analyze", primary=True)
+        self.analyze_button.setMinimumWidth(120)
         self.analyze_button.clicked.connect(self._submit_url)
         input_row = _row()
         input_row.addWidget(self.url_input, 1)
+        input_row.addWidget(self.paste_button)
         input_row.addWidget(self.analyze_button)
         entry_layout.addLayout(input_row)
-        self.input_feedback = _label("Paste or drop a video, playlist, or direct media link.", "feedback", True)
-        entry_layout.addWidget(self.input_feedback)
+        self.input_feedback = _label("Video, audio, images, and playlists", "feedback", True)
+        shortcut = _label("Ctrl+L to focus", "small")
+        self.capture_footer = QWidget()
+        capture_footer = _row()
+        capture_footer.setContentsMargins(0, 0, 0, 0)
+        capture_footer.addWidget(self.input_feedback, 1)
+        capture_footer.addWidget(shortcut)
+        self.capture_footer.setLayout(capture_footer)
+        entry_layout.addWidget(self.capture_footer)
         content.addWidget(entry)
         content.addWidget(self._selection_panel())
 
-        queue_title = _label("Queue", "sectionTitle")
+        queue_title = _label("Download queue", "sectionTitle")
         self.queue_counts = _label("0 active · 0 queued", "pill")
         content.addLayout(_row(queue_title, None, self.queue_counts))
         self.queue_table = JobTable()
         self.queue_table.setAccessibleName("Download queue")
         self.queue_table.setMinimumHeight(170)
         content.addWidget(self.queue_table, 1)
+        self.queue_empty, empty_layout = _box()
+        self.queue_empty.setMinimumHeight(184)
+        self.queue_mark = _label("", "iconTile")
+        self.queue_mark.setFixedSize(47, 47)
+        self.queue_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout.setSpacing(7)
+        empty_layout.addStretch(1)
+        empty_layout.addWidget(self.queue_mark, 0, Qt.AlignmentFlag.AlignHCenter)
+        for text, style in (
+            ("No downloads queued", "emptyTitle"),
+            ("Analyze a link to choose a format and preview file sizes.", "muted"),
+        ):
+            message = _label(text, style, True)
+            message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty_layout.addWidget(message)
+        empty_layout.addStretch(1)
+        content.addWidget(self.queue_empty)
 
         self.queue_details = _label("", "feedback", True)
         self.queue_details.hide()
@@ -423,7 +485,11 @@ class MainWindow(QMainWindow):
         self.limit_notice.hide()
         content.addWidget(self.limit_notice)
         self.queue_controls = self._job_actions(self.queue_table)
-        content.addLayout(_row(*self.queue_controls.values(), None))
+        self.queue_toolbar = QWidget()
+        queue_actions = _row(*self.queue_controls.values(), None)
+        queue_actions.setContentsMargins(0, 0, 0, 0)
+        self.queue_toolbar.setLayout(queue_actions)
+        content.addWidget(self.queue_toolbar)
 
         self.completed_strip, result_layout = _box()
         result_layout.setContentsMargins(12, 6, 9, 6)
@@ -439,6 +505,8 @@ class MainWindow(QMainWindow):
         result_layout.addLayout(result_row)
         self.completed_strip.hide()
         content.addWidget(self.completed_strip)
+        self.queue_spacer = QWidget()
+        content.addWidget(self.queue_spacer, 1)
         return page
 
     def _selection_panel(self) -> QFrame:
@@ -487,7 +555,7 @@ class MainWindow(QMainWindow):
         self.item_list.setAccessibleName("Playlist items")
         self.item_list.setUniformItemSizes(True)
         self.item_list.setMinimumHeight(92)
-        self.item_list.setMaximumHeight(137)
+        self.item_list.setMaximumHeight(107)
         self.item_list.itemChanged.connect(self._refresh_selection)
         playlist_layout.addWidget(self.item_list)
         layout.addWidget(self.playlist_area)
@@ -522,13 +590,12 @@ class MainWindow(QMainWindow):
             cell.addWidget(_label(title, "small"))
             cell.addWidget(value)
             metrics.addLayout(cell, 1)
+        self.enqueue_button = _button("Add to queue", primary=True)
+        self.enqueue_button.clicked.connect(self._enqueue_selection)
+        metrics.addWidget(self.enqueue_button, 0, Qt.AlignmentFlag.AlignBottom)
         layout.addLayout(metrics)
         self.estimate_feedback = _label("", "feedback", True)
         layout.addWidget(self.estimate_feedback)
-
-        self.enqueue_button = _button("Add to queue", primary=True)
-        self.enqueue_button.clicked.connect(self._enqueue_selection)
-        layout.addLayout(_row(None, self.enqueue_button))
         panel.hide()
         return panel
 
@@ -691,6 +758,7 @@ class MainWindow(QMainWindow):
         self.settings_theme = QComboBox()
         self.settings_theme.addItem("Light", "light")
         self.settings_theme.addItem("Dark", "dark")
+        self.settings_theme.activated.connect(lambda _: self._change_theme(self.settings_theme.currentData()))
         self.settings_clipboard = QCheckBox("Offer links copied to the clipboard")
         self.settings_tray = QCheckBox("Keep downloads running in the system tray")
         self.settings_notifications = QCheckBox("Show Windows download completion notifications")
@@ -744,6 +812,7 @@ class MainWindow(QMainWindow):
             self._feedback(self.queue_details, message, "warning")
             self.queue_details.show()
         else:
+            self.capture_footer.show()
             self._feedback(self.input_feedback, message, "warning")
 
     def _set_busy(self, busy: bool) -> None:
@@ -751,8 +820,19 @@ class MainWindow(QMainWindow):
         self.analyze_button.setText("Cancel analysis" if busy else "Analyze")
         self.url_input.setReadOnly(busy)
         self.batch_button.setEnabled(not busy)
+        self.paste_button.setEnabled(not busy)
         if busy:
             self._feedback(self.input_feedback, "Reading media information…")
+
+    def _paste_links(self) -> None:
+        urls = _media_urls(QApplication.clipboard().text())
+        if not urls:
+            self._feedback(self.input_feedback, "Copy an HTTP or HTTPS link, then select Paste.", "warning")
+            return
+        self._clear_analysis()
+        self.url_input.setText(" ".join(urls))
+        self._feedback(self.input_feedback, "Link pasted. Select Analyze to review it.")
+        self.analyze_button.setFocus()
 
     def _submit_url(self) -> None:
         if self._analysis_in_progress:
@@ -793,6 +873,13 @@ class MainWindow(QMainWindow):
         self._load_thumbnail(None)
         self._selection_animation.stop()
         self.selection_panel.hide()
+        self._compact_capture(False)
+
+    def _compact_capture(self, compact: bool) -> None:
+        self.capture_heading.setVisible(not compact)
+        self.capture_footer.setVisible(not compact)
+        vertical = 9 if compact else 17
+        self.capture_layout.setContentsMargins(20, vertical, 20, vertical)
 
     def _dismiss_analysis(self) -> None:
         self._clear_analysis()
@@ -809,6 +896,7 @@ class MainWindow(QMainWindow):
             return
 
         self.analysis = analysis
+        self._compact_capture(True)
         self._destination = None
         multiple = len(analysis.items) > 1
         self.media_title.setText(analysis.title)
@@ -1052,10 +1140,14 @@ class MainWindow(QMainWindow):
         )
         self._feedback(self.settings_notice, "Settings saved.", "success")
 
-    def _load_settings(self) -> None:
-        settings = self.controller.settings
-        theme = settings.get("theme", "light")
-        theme = theme if theme in PALETTES else "light"
+    def _change_theme(self, theme: str) -> None:
+        if theme in PALETTES and theme != self._active_theme:
+            self.controller.update_settings(theme=theme)
+
+    def _apply_theme(self, theme: str) -> None:
+        if theme == self._active_theme:
+            return
+        self._active_theme = theme
         colors = PALETTES[theme]
         palette = self.palette()
         for role, color in (
@@ -1067,19 +1159,35 @@ class MainWindow(QMainWindow):
             (QPalette.ColorRole.Mid, colors["border"]),
             (QPalette.ColorRole.Text, colors["text"]),
             (QPalette.ColorRole.Highlight, colors["highlight"]),
-            (QPalette.ColorRole.HighlightedText, "#142a24"),
+            (QPalette.ColorRole.HighlightedText, colors["highlight_text"]),
             (QPalette.ColorRole.PlaceholderText, colors["muted"]),
         ):
             palette.setColor(role, QColor(color))
         self.setPalette(palette)
         self.setStyleSheet(stylesheet(theme))
+        for name, button in self.navigation.items():
+            button.setIcon(nav_icon(name, colors["accent"]))
+        for name, button in self.theme_buttons.items():
+            button.setIcon(nav_icon(name.title(), colors["accent"]))
+            button.setChecked(name == theme)
+        self.capture_mark.setPixmap(nav_icon("Link", colors["accent"]).pixmap(23, 23))
+        self.queue_mark.setPixmap(nav_icon("Downloads", colors["accent"]).pixmap(27, 27))
+        self.settings_theme.setCurrentIndex(max(0, self.settings_theme.findData(theme)))
         for table in (self.queue_table, self.history_table):
             table.theme = theme
             table.viewport().update()
+
+    def _load_settings(self) -> None:
+        settings = self.controller.settings
+        theme = settings.get("theme", "light")
+        self._apply_theme(theme if theme in PALETTES else "light")
+        preferences = {key: value for key, value in settings.items() if key != "theme"}
+        if preferences == self._loaded_preferences:
+            return
+        self._loaded_preferences = preferences
         self.settings_destination.setText(str(settings["destination"]))
         self.settings_concurrency.setValue(int(settings["concurrency"]))
         self.settings_rate.setValue(int(settings.get("rate_limit", 0)) // 1000)
-        self.settings_theme.setCurrentIndex(max(0, self.settings_theme.findData(theme)))
         self.settings_clipboard.setChecked(bool(settings.get("clipboard")))
         self.settings_tray.setChecked(bool(settings.get("tray")))
         self.settings_notifications.setChecked(bool(settings.get("notifications", True)))
@@ -1096,7 +1204,10 @@ class MainWindow(QMainWindow):
         queue = [job for job in jobs if job.status not in TERMINAL]
         queue.sort(key=lambda job: (job.status not in {"downloading", "processing"}, -job.priority, job.created_at))
         self.queue_table.set_jobs(queue)
-        self.queue_table.set_empty_text("Your queue is empty. Analyze a media link to add a download.")
+        self.queue_table.setVisible(bool(queue))
+        self.queue_toolbar.setVisible(bool(queue))
+        self.queue_empty.setVisible(not queue)
+        self.queue_spacer.setVisible(not queue)
         active = sum(job.status in {"downloading", "processing"} for job in queue)
         queued = sum(job.status == "queued" for job in queue)
         self.queue_counts.setText(f"{active} active · {queued} queued")

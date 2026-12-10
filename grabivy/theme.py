@@ -1,46 +1,71 @@
 """Grabivy's native Qt theme and navigation icons."""
 
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 
 PALETTES = {
     "light": {
-        "canvas": "#f4f5ef",
+        "canvas": "#edf2f9",
         "surface": "#ffffff",
-        "subtle": "#f5f8f2",
-        "text": "#142a24",
-        "muted": "#4d6258",
-        "border": "#dbe4d9",
-        "accent": "#08634c",
-        "accent_hover": "#07523f",
+        "subtle": "#f5f8fe",
+        "text": "#162744",
+        "muted": "#4d6281",
+        "border": "#d4deec",
+        "accent": "#244dc5",
+        "accent_hover": "#183ea9",
         "accent_text": "#ffffff",
-        "soft_accent": "#e3f1e8",
+        "soft_accent": "#e5edff",
         "danger": "#a12d33",
         "warning": "#865000",
-        "track": "#e2eae1",
-        "highlight": "#a5d9c3",
+        "success": "#157060",
+        "track": "#dce5f2",
+        "highlight": "#bdd9ff",
+        "highlight_text": "#132543",
+        "sidebar": "#f7faff",
+        "capture_top": "#f8fbff",
+        "capture_bottom": "#e8f0ff",
+        "capture_border": "#c7d7f0",
+        "scroll": "#8ba0bf",
     },
     "dark": {
-        "canvas": "#111b18",
-        "surface": "#192622",
-        "subtle": "#202e29",
-        "text": "#e9f4ec",
-        "muted": "#aac0b4",
-        "border": "#354840",
-        "accent": "#95dfbf",
-        "accent_hover": "#b4ebd3",
-        "accent_text": "#09291e",
-        "soft_accent": "#26483b",
+        "canvas": "#0e1423",
+        "surface": "#162033",
+        "subtle": "#1d2940",
+        "text": "#edf3ff",
+        "muted": "#a9bad4",
+        "border": "#344660",
+        "accent": "#99baff",
+        "accent_hover": "#bfd3ff",
+        "accent_text": "#0b1c38",
+        "soft_accent": "#263b61",
         "danger": "#ff9b9d",
         "warning": "#ffcf83",
-        "track": "#30433a",
-        "highlight": "#76caaa",
+        "success": "#7adecb",
+        "track": "#344665",
+        "highlight": "#b9d0ff",
+        "highlight_text": "#0b1c38",
+        "sidebar": "#111a2b",
+        "capture_top": "#172743",
+        "capture_bottom": "#1c3153",
+        "capture_border": "#3d5a87",
+        "scroll": "#7189ac",
     },
 }
 
 
 def stylesheet(theme: str) -> str:
     p = PALETTES.get(theme, PALETTES["light"])
+    arrow = Path(__file__).with_name("assets") / f"chevron-{theme}.png"
     return f"""
         QWidget {{
             font-family: "Segoe UI", "Noto Sans", sans-serif;
@@ -50,46 +75,75 @@ def stylesheet(theme: str) -> str:
             background: {p["canvas"]};
         }}
         QScrollArea {{ border: none; }}
-        QFrame#sidebar, QFrame#sidebar QLabel {{
-            background: #112d25; color: #b4cbbf;
+        QFrame#sidebar {{
+            background: {p["sidebar"]}; border-right: 1px solid {p["border"]};
         }}
-        QFrame#sidebar QLabel#brand {{ color: #f3fff6; font-size: 23px; font-weight: 700; }}
-        QFrame#sidebar QLabel#sidebarMeta {{ color: #c1d6ca; font-size: 12px; }}
-        QFrame#sidebar QPushButton {{
+        QFrame#sidebar QLabel#brand {{ font-size: 23px; font-weight: 700; }}
+        QFrame#sidebar QLabel#sidebarMeta {{ color: {p["muted"]}; font-size: 12px; }}
+        QPushButton#navItem {{
             background: transparent; border: 1px solid transparent; border-radius: 8px;
-            color: #d6e9de; text-align: left; padding: 9px 11px;
+            color: {p["muted"]}; text-align: left; padding: 8px 11px;
         }}
-        QFrame#sidebar QPushButton:hover {{ background: #1a3c31; }}
-        QFrame#sidebar QPushButton:checked {{
-            color: #ebfff3; font-weight: 700; background: #285144;
+        QPushButton#navItem:hover {{ background: {p["subtle"]}; color: {p["text"]}; }}
+        QPushButton#navItem:checked {{
+            color: {p["accent"]}; font-weight: 700; background: {p["soft_accent"]};
         }}
-        QFrame#sidebar QPushButton:focus {{ border: 1px solid #a5d9c3; }}
-        QLabel#title, QLabel#pageTitle {{ font-size: 36px; font-weight: 700; }}
+        QPushButton#navItem:focus, QPushButton#themeOption:focus {{
+            border: 1px solid {p["accent"]};
+        }}
+        QFrame#themeSwitch {{
+            background: {p["subtle"]}; border: 1px solid {p["border"]}; border-radius: 10px;
+        }}
+        QPushButton#themeOption {{
+            border: 1px solid transparent; background: transparent; font-size: 12px;
+            color: {p["muted"]}; padding: 3px 6px; min-height: 24px;
+        }}
+        QPushButton#themeOption:hover {{ color: {p["text"]}; background: {p["surface"]}; }}
+        QPushButton#themeOption:checked {{
+            color: {p["accent"]}; background: {p["surface"]}; border-color: {p["border"]};
+        }}
+        QLabel#title, QLabel#pageTitle {{ font-size: 33px; font-weight: 700; }}
         QLabel#sectionTitle {{ font-size: 20px; font-weight: 700; }}
+        QLabel#captureTitle {{ font-size: 22px; font-weight: 700; }}
+        QLabel#emptyTitle {{ font-size: 17px; font-weight: 600; }}
+        QLabel#iconTile {{
+            color: {p["accent"]}; background: {p["soft_accent"]}; border-radius: 11px;
+        }}
         QLabel#muted {{ color: {p["muted"]}; }}
         QLabel#small {{ color: {p["muted"]}; font-size: 12px; }}
-        QLabel#metric {{ font-size: 20px; font-weight: 700; }}
+        QLabel#metric {{ font-size: 22px; font-weight: 700; }}
         QLabel#selectionTitle {{ font-size: 18px; font-weight: 600; }}
         QLabel#feedback {{ color: {p["muted"]}; }}
         QLabel#feedback[tone="error"] {{ color: {p["danger"]}; }}
         QLabel#feedback[tone="warning"] {{ color: {p["warning"]}; }}
-        QLabel#feedback[tone="success"] {{ color: {p["accent"]}; }}
+        QLabel#feedback[tone="success"] {{ color: {p["success"]}; }}
         QLabel#pill {{
             color: {p["accent"]}; background: {p["soft_accent"]};
             border-radius: 9px; padding: 4px 9px; font-size: 12px; font-weight: 600;
         }}
         QFrame#surface {{
-            background: {p["surface"]}; border: 1px solid {p["border"]}; border-radius: 12px;
+            background: {p["surface"]}; border: 1px solid {p["border"]}; border-radius: 14px;
+        }}
+        QFrame#capture {{
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                stop:0 {p["capture_top"]}, stop:1 {p["capture_bottom"]});
+            border: 1px solid {p["capture_border"]}; border-radius: 14px;
+        }}
+        QFrame#summary {{
+            background: {p["subtle"]}; border: 1px solid {p["border"]}; border-radius: 10px;
         }}
         QFrame#divider {{ background: {p["border"]}; max-height: 1px; border: none; }}
         QPushButton, QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
             background: {p["surface"]}; border: 1px solid {p["border"]};
-            border-radius: 7px; padding: 7px 10px; min-height: 22px;
-            selection-color: {p["text"]}; selection-background-color: {p["highlight"]};
+            border-radius: 8px; padding: 7px 11px; min-height: 22px;
+            selection-color: {p["highlight_text"]}; selection-background-color: {p["highlight"]};
         }}
-        QLineEdit#urlInput {{ padding: 9px 12px; }}
+        QLineEdit#urlInput {{ padding: 10px 13px; }}
+        QComboBox::drop-down {{ border: none; width: 24px; }}
+        QComboBox::down-arrow {{ image: url("{arrow.as_posix()}"); width: 12px; height: 8px; }}
         QPushButton {{ font-weight: 600; }}
         QPushButton:hover {{ background: {p["subtle"]}; border-color: {p["highlight"]}; }}
+        QPushButton:pressed {{ background: {p["soft_accent"]}; }}
         QPushButton#primary, QPushButton#primaryButton {{
             background: {p["accent"]}; color: {p["accent_text"]}; border-color: {p["accent"]};
             padding-left: 19px; padding-right: 19px;
@@ -121,6 +175,12 @@ def stylesheet(theme: str) -> str:
             border: none; border-bottom: 1px solid {p["border"]};
             padding: 10px 9px; font-size: 12px; font-weight: 600;
         }}
+        QScrollBar:vertical {{ background: {p["canvas"]}; width: 12px; margin: 1px 0; }}
+        QScrollBar::handle:vertical {{
+            background: {p["scroll"]}; border-radius: 4px; min-height: 24px; margin: 0 2px;
+        }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
         QProgressBar {{
             background: {p["track"]}; border: 0; border-radius: 3px; text-align: center;
         }}
@@ -133,14 +193,18 @@ def stylesheet(theme: str) -> str:
 
 
 def app_icon() -> QIcon:
-    pixmap = QPixmap(64, 64)
+    pixmap = QPixmap(256, 256)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.scale(4, 4)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor("#b9f2d3"))
+    gradient = QLinearGradient(5, 4, 62, 64)
+    gradient.setColorAt(0, QColor("#557efa"))
+    gradient.setColorAt(1, QColor("#244ac7"))
+    painter.setBrush(gradient)
     painter.drawRoundedRect(1, 1, 62, 62, 15, 15)
-    pen = QPen(QColor("#133a2b"), 4.5)
+    pen = QPen(QColor("#f5f9ff"), 4.5)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
@@ -156,12 +220,12 @@ def app_icon() -> QIcon:
     return QIcon(pixmap)
 
 
-def nav_icon(name: str) -> QIcon:
+def nav_icon(name: str, color: str) -> QIcon:
     pixmap = QPixmap(32, 32)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    pen = QPen(QColor("#b9d7c8"), 2.1)
+    pen = QPen(QColor(color), 2.1)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
@@ -187,8 +251,24 @@ def nav_icon(name: str) -> QIcon:
         "Converter": [
             [(5, 10), (26, 10), (20, 4)], [(27, 22), (6, 22), (12, 28)],
         ],
+        "Link": [
+            [(13, 10), (18, 5), (23, 4), (27, 8), (26, 13), (21, 18)],
+            [(11, 14), (6, 19), (5, 24), (9, 28), (14, 27), (19, 22)],
+            [(12, 20), (20, 12)],
+        ],
+        "Light": [
+            [(16, 3), (16, 6)], [(16, 26), (16, 29)], [(3, 16), (6, 16)],
+            [(26, 16), (29, 16)], [(7, 7), (9, 9)], [(23, 23), (25, 25)],
+            [(7, 25), (9, 23)], [(23, 9), (25, 7)],
+        ],
+        "Dark": [
+            [(14, 5), (11, 10), (11, 16), (15, 21), (21, 22), (27, 19), (24, 25),
+             (18, 28), (12, 27), (6, 23), (4, 17), (6, 11), (10, 7), (14, 5)],
+        ],
     }
     for path in paths.get(name, []):
         painter.drawPolyline(QPolygonF([QPointF(x, y) for x, y in path]))
+    if name == "Light":
+        painter.drawEllipse(QPointF(16, 16), 6, 6)
     painter.end()
     return QIcon(pixmap)

@@ -244,6 +244,35 @@ def test_desktop_download_from_url_to_file(app, tmp_path):
             worker.join()
 
 
+def test_theme_switch_preserves_unsaved_settings_and_persists(app, tmp_path):
+    from grabivy.ui import MainWindow
+
+    database = tmp_path / "queue.db"
+    destination = tmp_path / "downloads"
+    controller = Controller(database, destination)
+    window = MainWindow(controller)
+    try:
+        window.settings_destination.setText("Unsaved destination")
+        window.theme_buttons["dark"].click()
+        assert controller.settings["theme"] == "dark"
+        assert window.settings_theme.currentData() == "dark"
+        assert window.settings_destination.text() == "Unsaved destination"
+        window.theme_buttons["light"].click()
+        assert controller.settings["theme"] == "light"
+        assert window.theme_buttons["light"].isChecked()
+        window.theme_buttons["dark"].click()
+    finally:
+        window.close()
+        controller.shutdown()
+
+    reopened = Controller(database, destination)
+    try:
+        assert reopened.settings["theme"] == "dark"
+        assert reopened.settings["destination"] == str(destination)
+    finally:
+        reopened.shutdown()
+
+
 def test_converter_uses_ffmpeg_and_publishes_file(app, tmp_path, monkeypatch):
     from grabivy.converter import ConverterPage
 

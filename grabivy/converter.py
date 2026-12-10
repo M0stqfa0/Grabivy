@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -55,6 +56,12 @@ class ConverterPage(QWidget):
         description.setObjectName("muted")
         outer.addWidget(title)
         outer.addWidget(description)
+        panel = QFrame()
+        panel.setObjectName("surface")
+        panel_layout = QVBoxLayout(panel)
+        panel_layout.setContentsMargins(20, 18, 20, 18)
+        panel_layout.setSpacing(15)
+        outer.addWidget(panel)
         form = QFormLayout()
         form.setSpacing(12)
         source_row = QHBoxLayout()
@@ -75,7 +82,7 @@ class ConverterPage(QWidget):
             lambda value: self.quality.setEnabled(value in {"MP4 video", "MKV video", "WebM video"})
         )
         form.addRow("Video compression", self.quality)
-        outer.addLayout(form)
+        panel_layout.addLayout(form)
         actions = QHBoxLayout()
         self.convert = QPushButton("Convert…")
         self.convert.setObjectName("primaryButton")
@@ -84,19 +91,19 @@ class ConverterPage(QWidget):
         self.cancel.clicked.connect(self._stop)
         self.open_output = QPushButton("Open converted file")
         self.open_output.clicked.connect(self._open_file)
-        actions.addWidget(self.convert)
         actions.addWidget(self.cancel)
         actions.addWidget(self.open_output)
         actions.addStretch(1)
-        outer.addLayout(actions)
+        actions.addWidget(self.convert)
+        panel_layout.addLayout(actions)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
-        outer.addWidget(self.progress)
+        panel_layout.addWidget(self.progress)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setObjectName("muted")
-        outer.addWidget(self.status)
+        panel_layout.addWidget(self.status)
         outer.addStretch(1)
         self._running(False)
         self.open_output.hide()

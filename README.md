@@ -15,6 +15,9 @@ Get the Windows installer or the portable executable from [GitHub Releases](http
 Use **Converter** for local video and audio files. **Statistics** shows tracked
 transfer usage and includes a manual storage calculator.
 
+Use **Light** or **Dark** in the sidebar to switch appearance immediately. Grabivy
+remembers your choice when it restarts.
+
 The app can handle direct media files and links recognized by its yt-dlp and gallery-dl engines. The available actions depend on the individual URL and the formats exposed by the site. Playlist and gallery extraction can depend on what is publicly accessible. Grabivy handles accessible downloads without bypassing DRM or sign-in restrictions.
 
 Size estimates use source metadata when available and may differ from the final transfer or file size. Processing can require temporary disk space in addition to the final file. Only app-tracked transfers contribute to Grabivy’s usage figures. The monthly limit stops the queue from starting new jobs after the limit is reached and lets active transfers finish.
