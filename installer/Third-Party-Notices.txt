@@ -1,4 +1,4 @@
-StreamVault packages separate runtime components. Their respective licenses,
+Grabivy packages separate runtime components. Their respective licenses,
 source releases, and third-party notices are maintained upstream.
 
 Qt for Python (PySide6 Essentials and Shiboken)

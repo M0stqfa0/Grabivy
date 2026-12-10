@@ -1,4 +1,4 @@
-"""StreamVault's native Qt theme and navigation icons."""
+"""Grabivy's native Qt theme and navigation icons."""
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF

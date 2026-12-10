@@ -54,10 +54,10 @@ _MEDIA_EXTENSIONS = frozenset({
 })
 _HEIGHTS = (360, 480, 720, 1080, 1440, 2160)
 _PLAYLIST_BITRATES = dict(zip(_HEIGHTS, (850, 1_350, 2_600, 5_000, 9_000, 18_000)))
-_PROGRESS_MARK = "SV_PROGRESS:"
-_PHASE_MARK = "SV_PHASE:"
-_PATH_MARK = "SV_PATH:"
-_GALLERY_MARK = "SV_GALLERY:"
+_PROGRESS_MARK = "GRABIVY_PROGRESS:"
+_PHASE_MARK = "GRABIVY_PHASE:"
+_PATH_MARK = "GRABIVY_PATH:"
+_GALLERY_MARK = "GRABIVY_GALLERY:"
 _PART = ".download.part"
 _VALIDATOR = ".download.validator"
 
@@ -274,7 +274,7 @@ def _direct_download(
             if media is None:
                 raise EngineError("The download link did not return a supported media file.")
             if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-                raise EngineError("The file server returned a compressed transfer StreamVault cannot save.")
+                raise EngineError("The file server returned a compressed transfer Grabivy cannot save.")
             name = media[0]
             transferred = 0
             start = monotonic()
@@ -340,7 +340,7 @@ def _gallery_command() -> list[str]:
     elif find_spec("gallery_dl"):
         command = [sys.executable, "-m", "gallery_dl"]
     else:
-        raise EngineError("Gallery support is unavailable. Repair the StreamVault installation.")
+        raise EngineError("Gallery support is unavailable. Repair the Grabivy installation.")
     return [
         *command, "--config-ignore", "--cache-file", ":memory:", "--no-input", "--no-colors",
         "-o", f"extractor.timeout={_TIMEOUT}", "-o", "extractor.retries=2",
@@ -374,7 +374,7 @@ def _engine_error(lines: deque[str]) -> EngineError:
     last = next((line for line in reversed(lines) if "ERROR:" in line or "[error]" in line), None)
     message = last or (lines[-1] if lines else "The media engine returned no details.")
     if "No module named yt_dlp" in message:
-        message = "yt-dlp is missing. Repair the StreamVault installation."
+        message = "yt-dlp is missing. Repair the Grabivy installation."
     # Signed URLs and their query parameters can show up in extractor errors.
     message = re.sub(r'https?://[^\s<>"\x27]+', "[URL]", message)
     retryable = any(
@@ -700,7 +700,7 @@ def analyze(url: str, cancel: Event) -> Analysis:
     parsed = urlsplit(url)
     host = parsed.hostname or ""
     if re.search(r"(?:^|\.)(?:threads\.net|threads\.com)$", host):
-        raise EngineError("Threads is outside StreamVault's supported platforms.")
+        raise EngineError("Threads is outside Grabivy's supported platforms.")
     if _looks_direct(url):
         return _direct_analysis(url, cancel)
     if host in {"youtu.be", "youtube.com"} or host.endswith(".youtube.com"):
@@ -754,7 +754,7 @@ def _yt_download(
 ) -> Path:
     selected = _yt_selection(choice)
     if choice.mode in {"convert", "merge"} and not find_tool("ffmpeg"):
-        raise EngineError("FFmpeg is required for this format. Repair the StreamVault installation.")
+        raise EngineError("FFmpeg is required for this format. Repair the Grabivy installation.")
     output: Path | None = None
     last_progress = Progress()
     received: dict[str, int] = {}

@@ -119,7 +119,7 @@ class ConverterPage(QWidget):
             return
         ffmpeg = find_tool("ffmpeg")
         if not ffmpeg:
-            self.status.setText("FFmpeg is unavailable. Install StreamVault with its bundled tools.")
+            self.status.setText("FFmpeg is unavailable. Install Grabivy with its bundled tools.")
             return
         selection = self.preset.currentText()
         suffix, arguments = PRESETS[selection]
@@ -131,10 +131,10 @@ class ConverterPage(QWidget):
             return
         destination = Path(filename).absolute().with_suffix(suffix)
         if destination.exists():
-            self.status.setText("Choose a new filename. StreamVault preserves existing files.")
+            self.status.setText("Choose a new filename. Grabivy preserves existing files.")
             return
         self.destination = destination
-        self.temporary = destination.with_name(f".streamvault-{uuid4().hex}{suffix}")
+        self.temporary = destination.with_name(f".grabivy-{uuid4().hex}{suffix}")
         self._stderr = b""
         self._cancelled = False
         self._published = None

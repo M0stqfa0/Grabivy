@@ -53,7 +53,7 @@ class Controller(QObject):
             "monthly_limit": 0,
         } | self.store.settings()
         self._jobs = {job.id: job for job in self.store.jobs()}
-        self._pool = ThreadPoolExecutor(max_workers=9, thread_name_prefix="streamvault")
+        self._pool = ThreadPoolExecutor(max_workers=9, thread_name_prefix="grabivy")
         self._analysis_stop: Event | None = None
         self._running: dict[str, Event] = {}
         self._stopping: dict[str, str] = {}
@@ -344,7 +344,7 @@ class Controller(QObject):
 
     @staticmethod
     def _staging(job: Job) -> Path:
-        return Path(job.destination) / ".streamvault" / job.id
+        return Path(job.destination) / ".grabivy" / job.id
 
     @staticmethod
     def _same_file(first: Path, second: Path) -> bool:
@@ -537,7 +537,7 @@ def safe_name(value: str) -> str:
 
 
 def checked_staging(staging: Path, destination_root: str = "") -> Path:
-    if not re.fullmatch(r"[a-zA-Z0-9_-]+", staging.name) or staging.parent.name != ".streamvault":
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", staging.name) or staging.parent.name != ".grabivy":
         raise OSError("Invalid download workspace.")
     target = staging.parent.parent
     chosen = Path(destination_root) if destination_root else target
@@ -549,7 +549,7 @@ def checked_staging(staging: Path, destination_root: str = "") -> Path:
         protected = [destination]
     else:
         raise OSError("The download destination is outside the selected folder.")
-    root = destination / ".streamvault"
+    root = destination / ".grabivy"
     job_folder = root / staging.name
     for folder in (*protected, root, job_folder):
         try:

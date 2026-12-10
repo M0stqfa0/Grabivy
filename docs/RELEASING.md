@@ -2,7 +2,7 @@
 
 Run these steps from the repository root on a Windows x64 build machine. Follow the [development setup](../README.md#run-from-source), including the build extras. The [Windows build setup](../README.md#build-the-windows-packages) covers FFmpeg and the bundled tools.
 
-1. Update the version in [pyproject.toml](../pyproject.toml) and [streamvault/__init__.py](../streamvault/__init__.py). Add a matching entry to the [changelog](../CHANGELOG.md).
+1. Update the version in [pyproject.toml](../pyproject.toml) and [grabivy/__init__.py](../grabivy/__init__.py). Add a matching entry to the [changelog](../CHANGELOG.md).
 2. Run the test suite and commit the changes. Push the commit to the repository. Confirm the **Windows checks** run passes. If GitHub does not start a runner, use **Actions → Windows checks → Run workflow** to retry. Keep the local Windows test and smoke results with the release notes if the hosted runner remains unavailable.
 3. Build and smoke-test both packages from that same commit. Use a clean Windows test machine when available.
 
@@ -19,12 +19,12 @@ Launch the portable executable. Install, launch, and uninstall the setup package
 ```powershell
 $tag = 'v0.1.0' # Replace with the version being released.
 $commit = git rev-parse HEAD
-$assets = @('release/StreamVault-Setup.exe', 'dist/StreamVault-Portable.exe')
+$assets = @('release/Grabivy-Setup.exe', 'dist/Grabivy-Portable.exe')
 Get-FileHash -LiteralPath $assets -Algorithm SHA256 |
     ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) } |
     Set-Content -Encoding ascii release/SHA256SUMS.txt
 
-gh release create $tag --draft --target $commit --title "StreamVault $tag" --notes-file CHANGELOG.md
+gh release create $tag --draft --target $commit --title "Grabivy $tag" --notes-file CHANGELOG.md
 if ($LASTEXITCODE -ne 0) { throw 'The release draft could not be created.' }
 gh release upload $tag $assets release/SHA256SUMS.txt
 if ($LASTEXITCODE -ne 0) { throw 'One or more assets failed to upload. Retry the missing uploads.' }

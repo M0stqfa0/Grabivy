@@ -10,9 +10,9 @@ from time import monotonic, sleep
 import pytest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from streamvault import engines
-from streamvault.controller import Controller
-from streamvault.models import (
+from grabivy import engines
+from grabivy.controller import Controller
+from grabivy.models import (
     Analysis,
     FormatChoice,
     Job,
@@ -20,7 +20,7 @@ from streamvault.models import (
     Progress,
     media_identity,
 )
-from streamvault.store import Store
+from grabivy.store import Store
 
 
 @pytest.fixture(scope="module")
@@ -105,7 +105,7 @@ def test_pause_and_restart_preserve_job(app, media, tmp_path, monkeypatch):
     try:
         controller.enqueue(analysis, [item], {media_identity(item): choice})
         job = controller.jobs()[0]
-        wait_for(app, lambda: (destination / ".streamvault" / job.id / "unfinished.part").exists())
+        wait_for(app, lambda: (destination / ".grabivy" / job.id / "unfinished.part").exists())
         controller.pause(job.id)
         wait_for(app, lambda: controller.statistics()["active"] == 0)
         assert job.status == "paused"
@@ -118,7 +118,7 @@ def test_pause_and_restart_preserve_job(app, media, tmp_path, monkeypatch):
         assert replacement.jobs()[0].status == "paused"
         replacement.resume(job.id)
         wait_for(app, lambda: replacement.jobs()[0].status == "completed")
-        assert not (destination / ".streamvault" / job.id).exists()
+        assert not (destination / ".grabivy" / job.id).exists()
     finally:
         replacement.shutdown()
 
@@ -200,7 +200,7 @@ def test_reserved_staging_path_preserves_existing_user_file(app, media, tmp_path
     analysis, item, choice = media
     destination = tmp_path / "downloads"
     destination.mkdir()
-    existing = destination / ".streamvault"
+    existing = destination / ".grabivy"
     existing.write_bytes(b"user file")
     controller = Controller(tmp_path / "queue.db", destination)
     try:
@@ -214,11 +214,11 @@ def test_reserved_staging_path_preserves_existing_user_file(app, media, tmp_path
 
 
 def test_desktop_download_from_url_to_file(app, tmp_path):
-    from streamvault.ui import MainWindow
+    from grabivy.ui import MainWindow
 
     fixture = tmp_path / "served"
     fixture.mkdir()
-    media = b"StreamVault download fixture"
+    media = b"Grabivy download fixture"
     (fixture / "sample.mp4").write_bytes(media)
     handler = partial(SimpleHTTPRequestHandler, directory=fixture)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -245,7 +245,7 @@ def test_desktop_download_from_url_to_file(app, tmp_path):
 
 
 def test_converter_uses_ffmpeg_and_publishes_file(app, tmp_path, monkeypatch):
-    from streamvault.converter import ConverterPage
+    from grabivy.converter import ConverterPage
 
     if not engines.find_tool("ffmpeg"):
         pytest.skip("FFmpeg is unavailable")

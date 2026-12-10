@@ -1,8 +1,8 @@
-# StreamVault
+# Grabivy
 
-StreamVault is a Windows desktop app for downloading and organizing accessible media. It runs locally and does not require a StreamVault account, server, subscription, or paid API.
+Grabivy is a Windows desktop app for downloading and organizing accessible media. It runs locally and does not require a Grabivy account, server, subscription, or paid API.
 
-Get the Windows installer or the portable executable from [GitHub Releases](https://github.com/M0stqfa0/StreamVault/releases).
+Get the Windows installer or the portable executable from [GitHub Releases](https://github.com/M0stqfa0/Grabivy/releases).
 
 ## Use the app
 
@@ -15,15 +15,15 @@ Get the Windows installer or the portable executable from [GitHub Releases](http
 Use **Converter** for local video and audio files. **Statistics** shows tracked
 transfer usage and includes a manual storage calculator.
 
-The app can handle direct media files and links recognized by its yt-dlp and gallery-dl engines. The available actions depend on the individual URL and the formats exposed by the site. Playlist and gallery extraction can depend on what is publicly accessible. StreamVault handles accessible downloads without bypassing DRM or sign-in restrictions.
+The app can handle direct media files and links recognized by its yt-dlp and gallery-dl engines. The available actions depend on the individual URL and the formats exposed by the site. Playlist and gallery extraction can depend on what is publicly accessible. Grabivy handles accessible downloads without bypassing DRM or sign-in restrictions.
 
-Size estimates use source metadata when available and may differ from the final transfer or file size. Processing can require temporary disk space in addition to the final file. Only app-tracked transfers contribute to StreamVault’s usage figures. The monthly limit stops the queue from starting new jobs after the limit is reached and lets active transfers finish.
+Size estimates use source metadata when available and may differ from the final transfer or file size. Processing can require temporary disk space in addition to the final file. Only app-tracked transfers contribute to Grabivy’s usage figures. The monthly limit stops the queue from starting new jobs after the limit is reached and lets active transfers finish.
 
 ## Windows packages
 
-- Open `release/StreamVault-Setup.exe` for a per-user installation and Start menu shortcut.
-- Run `dist/StreamVault/StreamVault.exe` from the unpacked standalone folder, keeping `_internal` alongside it.
-- For a single executable, run `dist/StreamVault-Portable.exe`. It unpacks its runtime on launch and can take longer to start.
+- Open `release/Grabivy-Setup.exe` for a per-user installation and Start menu shortcut.
+- Run `dist/Grabivy/Grabivy.exe` from the unpacked standalone folder, keeping `_internal` alongside it.
+- For a single executable, run `dist/Grabivy-Portable.exe`. It unpacks its runtime on launch and can take longer to start.
 
 The Windows packages target x64 Windows 10 version 1809 or later and Windows 11. They bundle the application runtime and media tooling. The app stores its queue, preferences, and history in the current Windows user’s application data directory. Downloads go to the selected destination.
 
@@ -31,7 +31,7 @@ The Windows packages target x64 Windows 10 version 1809 or later and Windows 11.
 
 | Path | Contents |
 | --- | --- |
-| [streamvault/](streamvault/) | Desktop UI, media engines, queue, and local converter |
+| [grabivy/](grabivy/) | Desktop UI, media engines, queue, and local converter |
 | [tests/](tests/) | Engine, queue, and desktop workflow tests |
 | [scripts/](scripts/) | Windows dependency preparation and packaging |
 | [installer/](installer/) | Inno Setup configuration and runtime notices |
@@ -44,10 +44,10 @@ Run these commands in PowerShell with 64-bit Python 3.11 or later.
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e '.[dev,build]'
-.\.venv\Scripts\python.exe -m streamvault
+.\.venv\Scripts\python.exe -m grabivy
 ```
 
-For source runs, make FFmpeg and FFprobe available on `PATH` or in the project’s `bin` directory. The preparation script below sets up Deno and the download engine executables under `.build-tools/bin`, which StreamVault also searches during development. The Windows packages include these tools.
+For source runs, make FFmpeg and FFprobe available on `PATH` or in the project’s `bin` directory. The preparation script below sets up Deno and the download engine executables under `.build-tools/bin`, which Grabivy also searches during development. The Windows packages include these tools.
 
 Run the tests with `.\.venv\Scripts\python.exe -m pytest` from the project directory.
 

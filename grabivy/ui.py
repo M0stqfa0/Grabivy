@@ -1,4 +1,4 @@
-"""Native desktop views for the StreamVault download workflow."""
+"""Native desktop views for the Grabivy download workflow."""
 
 from __future__ import annotations
 
@@ -284,7 +284,7 @@ class MainWindow(QMainWindow):
         self._clipboard_seen = ""
         self._last_output: Path | None = None
         self._current_page = "Downloads"
-        self.setWindowTitle("StreamVault")
+        self.setWindowTitle("Grabivy")
         self.setWindowIcon(app_icon())
         self.setMinimumSize(860, 620)
         self.resize(1130, 780)
@@ -346,7 +346,7 @@ class MainWindow(QMainWindow):
         mark = _label()
         mark.setPixmap(app_icon().pixmap(31, 31))
         mark.setFixedSize(31, 31)
-        brand = _label("StreamVault", "brand")
+        brand = _label("Grabivy", "brand")
         brand_box = _row(mark, brand)
         brand_box.setSpacing(8)
         layout.addLayout(brand_box)
@@ -571,7 +571,7 @@ class MainWindow(QMainWindow):
         return page
 
     def _statistics_page(self) -> QScrollArea:
-        page, content = self._page("Statistics", "Data transferred by StreamVault and space at your download destination.")
+        page, content = self._page("Statistics", "Data transferred by Grabivy and space at your download destination.")
         self.stat_labels = {}
         metrics, layout = _box()
         metrics_row = QHBoxLayout()
@@ -681,7 +681,7 @@ class MainWindow(QMainWindow):
         self.settings_monthly.setDecimals(2)
         self.settings_monthly.setSuffix(" GB")
         self.settings_monthly.setSpecialValueText("Unlimited")
-        self.settings_monthly.setToolTip("Hold queued downloads once StreamVault reaches this monthly limit")
+        self.settings_monthly.setToolTip("Hold queued downloads once Grabivy reaches this monthly limit")
         form.addRow("Monthly data limit", self.settings_monthly)
         layout.addLayout(form)
         content.addWidget(downloads)

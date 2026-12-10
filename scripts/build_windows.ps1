@@ -14,7 +14,7 @@ if (-not $Python) { $Python = Join-Path $project '.venv\Scripts\python.exe' }
 if (-not $ToolsDirectory) { $ToolsDirectory = Join-Path $project '.build-tools\bin' }
 $projectMetadata = Get-Content -LiteralPath (Join-Path $project 'pyproject.toml') -Raw
 $versionMatch = [regex]::Match($projectMetadata, '(?m)^version\s*=\s*"([^"]+)"')
-if (-not $versionMatch.Success) { throw 'Could not read the StreamVault version.' }
+if (-not $versionMatch.Success) { throw 'Could not read the Grabivy version.' }
 $version = $versionMatch.Groups[1].Value
 if ($InstallerOnly -and ($SingleFile -or $SkipInstaller)) {
     throw '-InstallerOnly must be used by itself.'
@@ -36,11 +36,11 @@ $tools = @('ffmpeg.exe', 'ffprobe.exe', 'deno.exe', 'yt-dlp.exe')
 $buildDir = Join-Path $project 'build'
 $output = Join-Path $project 'dist'
 $release = Join-Path $project 'release'
-$icon = Join-Path $project 'streamvault\assets\streamvault.ico'
-$assets = Join-Path $project 'streamvault\assets'
+$icon = Join-Path $project 'grabivy\assets\grabivy.ico'
+$assets = Join-Path $project 'grabivy\assets'
 $runtimeNotices = Join-Path $project 'installer\Third-Party-Notices.txt'
 $runtimeLicenses = Join-Path (Split-Path -Parent $ToolsDirectory) 'licenses'
-$appName = if ($SingleFile) { 'StreamVault-Portable' } else { 'StreamVault' }
+$appName = if ($SingleFile) { 'Grabivy-Portable' } else { 'Grabivy' }
 $bundleMode = if ($SingleFile) { '--onefile' } else { '--onedir' }
 $pyInstallerArgs = @(
     '-m', 'PyInstaller', '--noconfirm', '--noupx', '--windowed', $bundleMode,
@@ -68,9 +68,9 @@ if (-not $InstallerOnly) {
         $pyInstallerArgs += @('--icon', $icon)
     }
     if (Test-Path -LiteralPath $assets -PathType Container) {
-        $pyInstallerArgs += @('--add-data', "${assets}:streamvault/assets")
+        $pyInstallerArgs += @('--add-data', "${assets}:grabivy/assets")
     }
-    $pyInstallerArgs += (Join-Path $project 'streamvault\__main__.py')
+    $pyInstallerArgs += (Join-Path $project 'grabivy\__main__.py')
 
     & $Python @pyInstallerArgs
     if ($LASTEXITCODE -ne 0) { throw 'PyInstaller did not produce a usable bundle.' }
@@ -95,12 +95,12 @@ if (-not $InnoCompiler) {
 if (-not $InnoCompiler) { throw 'ISCC.exe was unavailable. Install Inno Setup 6 or supply -InnoCompiler.' }
 
 New-Item -ItemType Directory -Force -Path $release | Out-Null
-$bundle = Join-Path $output 'StreamVault'
-if (-not (Test-Path -LiteralPath (Join-Path $bundle 'StreamVault.exe') -PathType Leaf)) {
-    throw 'No standalone StreamVault bundle was found. Run the full build first.'
+$bundle = Join-Path $output 'Grabivy'
+if (-not (Test-Path -LiteralPath (Join-Path $bundle 'Grabivy.exe') -PathType Leaf)) {
+    throw 'No standalone Grabivy bundle was found. Run the full build first.'
 }
 $compilerArgs = @("/O$release", "/DMyAppVersion=$version", "/DBundleDir=$bundle")
 if (Test-Path -LiteralPath $icon -PathType Leaf) { $compilerArgs += "/DIconFile=$icon" }
-$compilerArgs += (Join-Path $project 'installer\StreamVault.iss')
+$compilerArgs += (Join-Path $project 'installer\Grabivy.iss')
 & $InnoCompiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup did not create an installer.' }

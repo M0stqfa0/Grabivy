@@ -1,4 +1,4 @@
-"""StreamVault's executable entry point."""
+"""Grabivy's executable entry point."""
 
 import logging
 import sys
@@ -49,18 +49,18 @@ def main() -> int:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-    from streamvault import __version__
-    from streamvault.controller import Controller
-    from streamvault.converter import ConverterPage
-    from streamvault.ui import MainWindow
+    from grabivy import __version__
+    from grabivy.controller import Controller
+    from grabivy.converter import ConverterPage
+    from grabivy.ui import MainWindow
 
     app = QApplication([sys.argv[0]])
     app.setStyle("Fusion")
-    app.setApplicationName("StreamVault")
+    app.setApplicationName("Grabivy")
     app.setApplicationVersion(__version__)
 
     smoke = "--smoke-test" in sys.argv
-    temporary = TemporaryDirectory(prefix="streamvault-smoke-") if smoke else None
+    temporary = TemporaryDirectory(prefix="grabivy-smoke-") if smoke else None
     app_data = Path(
         temporary.name if temporary else QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.AppLocalDataLocation
@@ -70,25 +70,25 @@ def main() -> int:
     lock = QLockFile(str(app_data / "instance.lock"))
     lock.setStaleLockTime(0)
     if not lock.tryLock(0):
-        QMessageBox.information(None, "StreamVault", "StreamVault is already running.")
+        QMessageBox.information(None, "Grabivy", "Grabivy is already running.")
         return 1
-    log = RotatingFileHandler(app_data / "streamvault.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+    log = RotatingFileHandler(app_data / "grabivy.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[log], format="%(asctime)s %(levelname)s %(message)s")
 
     downloads = (
         app_data / "downloads" if temporary else Path(
             QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
-        ) / "StreamVault"
+        ) / "Grabivy"
     )
-    controller = Controller(app_data / "streamvault.sqlite3", downloads)
+    controller = Controller(app_data / "grabivy.sqlite3", downloads)
     window = MainWindow(controller)
-    icon_path = Path(__file__).parent / "assets" / "streamvault.ico"
+    icon_path = Path(__file__).parent / "assets" / "grabivy.ico"
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
     elif not window.windowIcon().isNull():
         app.setWindowIcon(window.windowIcon())
     tray = QSystemTrayIcon(app.windowIcon(), app)
-    tray.setToolTip("StreamVault")
+    tray.setToolTip("Grabivy")
 
     def show_window() -> None:
         window.showNormal()
@@ -96,7 +96,7 @@ def main() -> int:
         window.activateWindow()
 
     menu = QMenu(window)
-    menu.addAction("Open StreamVault", show_window)
+    menu.addAction("Open Grabivy", show_window)
     menu.addAction("Quit", app.quit)
     tray.setContextMenu(menu)
     tray.activated.connect(

@@ -8,8 +8,8 @@ from threading import Event, Thread
 from typing import ClassVar
 from unittest.mock import patch
 
-from streamvault import engines
-from streamvault.models import FormatChoice, MediaItem
+from grabivy import engines
+from grabivy.models import FormatChoice, MediaItem
 
 
 class MediaServer(BaseHTTPRequestHandler):
@@ -147,7 +147,7 @@ class YtMediaTests(unittest.TestCase):
         def command(args, cancel, on_line, *, cwd):
             path = cwd / "unexpected.exe"
             path.write_bytes(b"not a media file")
-            on_line("SV_PATH:" + json.dumps(str(path)))
+            on_line("GRABIVY_PATH:" + json.dumps(str(path)))
 
         with (
             patch.object(engines, "_run_yt", side_effect=command),
@@ -176,7 +176,7 @@ class GalleryTests(unittest.TestCase):
                     ]))
             else:
                 selected = int(args[args.index("--range") + 1])
-                on_line("SV_GALLERY:" + json.dumps("https://example.test/" + media_names[selected - 1]))
+                on_line("GRABIVY_GALLERY:" + json.dumps("https://example.test/" + media_names[selected - 1]))
                 name = args[args.index("--filename") + 1].format(extension="png")
                 (options["cwd"] / name).write_bytes(b"image bytes")
 

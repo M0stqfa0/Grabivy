@@ -7,15 +7,15 @@
 #endif
 
 [Setup]
-AppId={{27273B0A-0256-4140-A2BD-E913502F0BF7}
-AppName=StreamVault
+AppId={{E483719B-B91D-4148-B825-22BEFE831253}
+AppName=Grabivy
 AppVersion={#MyAppVersion}
-AppPublisher=StreamVault
-DefaultDirName={localappdata}\Programs\StreamVault
-DefaultGroupName=StreamVault
+AppPublisher=Grabivy
+DefaultDirName={localappdata}\Programs\Grabivy
+DefaultGroupName=Grabivy
 DisableProgramGroupPage=yes
-OutputBaseFilename=StreamVault-Setup
-UninstallDisplayIcon={app}\StreamVault.exe
+OutputBaseFilename=Grabivy-Setup
+UninstallDisplayIcon={app}\Grabivy.exe
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -37,8 +37,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\StreamVault"; Filename: "{app}\StreamVault.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\StreamVault"; Filename: "{app}\StreamVault.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Grabivy"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Grabivy"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\StreamVault.exe"; Description: "Launch StreamVault"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Grabivy.exe"; Description: "Launch Grabivy"; Flags: nowait postinstall skipifsilent
