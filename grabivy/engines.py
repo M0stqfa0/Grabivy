@@ -1,4 +1,4 @@
-"""Analyze and download public media through direct HTTP or yt-dlp."""
+"""Analyze and download files, media pages, and playlists."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def _validate_url(url: str) -> str:
             raise ValueError
         _ = parsed.port
     except ValueError:
-        raise EngineError("Enter a valid HTTP or HTTPS media URL.") from None
+        raise EngineError("Enter a valid HTTP or HTTPS URL.") from None
     return value
 
 
@@ -120,21 +120,29 @@ def _safe_name(name: str) -> str:
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")
     stem, suffix = os.path.splitext(name)
     stem = stem.rstrip(" .")
-    if stem.split(".")[0].upper() in {
-        "CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
-        *(f"LPT{i}" for i in range(1, 10)),
+    if stem.split(".")[0].rstrip().upper() in {
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        *(f"COM{i}" for i in "123456789¹²³"), *(f"LPT{i}" for i in "123456789¹²³"),
     }:
         stem = "_" + stem
     return (stem[:120] or "download") + suffix[:12]
 
 
-def _response_media(headers: Message, url: str) -> tuple[str, str] | None:
+def _response_file(headers: Message, url: str) -> tuple[str, str] | None:
     disposition = Message()
     disposition["Content-Disposition"] = headers.get("Content-Disposition", "")
+    attached = disposition.get_content_disposition() == "attachment"
     candidate = disposition.get_filename() or unquote(urlsplit(url).path.rsplit("/", 1)[-1])
     filename = _safe_name(candidate)
     extension = Path(filename).suffix.lower().lstrip(".")
-    content_type = headers.get_content_type()
+    content_type = headers.get_content_type() if headers.get("Content-Type") else ""
+    if not attached and (
+        content_type in {"text/html", "application/xhtml+xml"}
+        or "mpegurl" in content_type or content_type == "application/dash+xml"
+        or extension in {"m3u8", "mpd"}
+        or (not content_type and extension not in _MEDIA_EXTENSIONS and not mimetypes.guess_type(filename)[0])
+    ):
+        return None
     if content_type.startswith(("video/", "audio/", "image/")) and content_type != "image/svg+xml":
         guessed = {
             "audio/mp4": ".m4a", "audio/ogg": ".ogg", "audio/wav": ".wav",
@@ -143,12 +151,11 @@ def _response_media(headers: Message, url: str) -> tuple[str, str] | None:
         if extension not in _MEDIA_EXTENSIONS and guessed:
             filename = _safe_name(Path(filename).stem + guessed)
             extension = guessed.lstrip(".")
-    elif content_type not in {"application/octet-stream", "binary/octet-stream"} and (
-        headers.get("Content-Type") or extension not in _MEDIA_EXTENSIONS
-    ):
-        return None
-    if extension not in _MEDIA_EXTENSIONS:
-        return None
+    elif not extension and content_type not in {"application/octet-stream", "binary/octet-stream"}:
+        guessed = mimetypes.guess_extension(content_type)
+        if guessed:
+            filename += guessed
+            extension = guessed.lstrip(".")
     return filename, extension
 
 
@@ -174,26 +181,31 @@ def _http_error(error: Exception) -> EngineError:
     return EngineError("The connection to the file server failed or timed out.", retryable=True)
 
 
-def _direct_analysis(url: str, cancel: Event) -> Analysis:
+def probe_file(url: str, cancel: Event) -> Analysis:
+    """Inspect an HTTP response without invoking a media extractor."""
+    _check_cancel(cancel)
+    url = _validate_url(url)
     try:
         try:
             response = _open_http(url, "HEAD")
         except HTTPError as error:
-            if error.code not in {405, 501}:
+            if error.code not in {403, 405, 501}:
                 raise
             error.close()
             response = _open_http(url, "GET", {"Range": "bytes=0-0"})
         with response:
             _check_cancel(cancel)
-            media = _response_media(response.headers, response.url)
+            media = _response_file(response.headers, response.url)
             if media is None:
-                raise EngineError("This address did not return a supported media file.")
+                raise EngineError("This address did not return a direct file.")
             name, extension = media
             total = _content_range(response.headers)
-            size = total[2] if total else _positive_int(response.headers.get("Content-Length"))
+            size = total[2] if total else None
+            if response.status != 206:
+                size = _positive_int(response.headers.get("Content-Length"))
             title = Path(name).stem
             choice = FormatChoice(
-                "original", f"Original {extension.upper()}", extension,
+                "original", f"Original {extension.upper()}" if extension else "Original file", extension,
                 source_bytes=size, final_bytes=size, peak_bytes=size,
             )
             item = MediaItem(url, title, formats=(choice,), platform=_DIRECT, media_id=url)
@@ -255,7 +267,11 @@ def _direct_download(
     cancel: Event,
     rate_limit: int,
 ) -> Path:
-    completed = [path for path in staging.iterdir() if _usable_output(path, staging)]
+    completed = [
+        path for path in staging.iterdir()
+        if path.name not in {_PART, _VALIDATOR} and not path.is_symlink()
+        and path.is_file() and path.resolve().parent == staging
+    ]
     if len(completed) == 1:
         return completed[0]
     partial = staging / _PART
@@ -270,9 +286,9 @@ def _direct_download(
     try:
         with _direct_response(item.url, offset, validator, resource) as (response, offset, total):
             _check_cancel(cancel)
-            media = _response_media(response.headers, response.url)
+            media = _response_file(response.headers, response.url)
             if media is None:
-                raise EngineError("The download link did not return a supported media file.")
+                raise EngineError("The download link did not return a direct file.")
             if response.headers.get("Content-Encoding", "identity").lower() != "identity":
                 raise EngineError("The file server returned a compressed transfer Grabivy cannot save.")
             name = media[0]
@@ -300,8 +316,6 @@ def _direct_download(
             _check_cancel(cancel)
             if total is not None and offset + transferred != total:
                 raise EngineError("The server closed the transfer before the file was complete.", retryable=True)
-            if offset + transferred == 0:
-                raise EngineError("The server returned an empty file.")
             final = staging / name
             partial.replace(final)
             validator_file.unlink(missing_ok=True)
@@ -689,20 +703,12 @@ def _gallery_analysis(url: str, cancel: Event) -> Analysis:
     return Analysis(url, title, tuple(items), items[0].platform)
 
 
-def _looks_direct(url: str) -> bool:
-    return Path(unquote(urlsplit(url).path)).suffix.lower().lstrip(".") in _MEDIA_EXTENSIONS
-
-
 def analyze(url: str, cancel: Event) -> Analysis:
-    """Inspect a public media URL without downloading the media."""
+    """Inspect a direct file or resolve media and playlists from a page."""
     _check_cancel(cancel)
     url = _validate_url(url)
     parsed = urlsplit(url)
     host = parsed.hostname or ""
-    if re.search(r"(?:^|\.)(?:threads\.net|threads\.com)$", host):
-        raise EngineError("Threads is outside Grabivy's supported platforms.")
-    if _looks_direct(url):
-        return _direct_analysis(url, cancel)
     if host in {"youtu.be", "youtube.com"} or host.endswith(".youtube.com"):
         return _yt_analysis(url, cancel)
     prefer_gallery = (
@@ -715,7 +721,7 @@ def analyze(url: str, cancel: Event) -> Analysis:
     else:
         primary, fallback = _yt_analysis, _gallery_analysis
         try:
-            return _direct_analysis(url, cancel)
+            return probe_file(url, cancel)
         except DownloadCancelled:
             raise
         except EngineError:

@@ -20,7 +20,10 @@ class MediaServer(BaseHTTPRequestHandler):
         pass
 
     def do_HEAD(self):
-        self.serve_file(head=True)
+        if self.path.startswith("/archive"):
+            self.send_error(403)
+        else:
+            self.serve_file(head=True)
 
     def do_GET(self):
         self.serve_file()
@@ -28,18 +31,29 @@ class MediaServer(BaseHTTPRequestHandler):
     def serve_file(self, head=False):
         requested_range = self.headers.get("Range")
         self.requests.append((self.command, requested_range))
-        start = int(requested_range.split("=")[1].split("-")[0]) if requested_range else 0
+        start, end = 0, len(self.data) - 1
+        if requested_range:
+            first, last = requested_range.split("=")[1].split("-")
+            start = int(first)
+            if last:
+                end = min(int(last), end)
         self.send_response(206 if requested_range else 200)
         if requested_range:
-            self.send_header("Content-Range", f"bytes {start}-{len(self.data) - 1}/{len(self.data)}")
-        self.send_header("Content-Type", "video/mp4")
-        self.send_header("Content-Disposition", "attachment; filename*=UTF-8''R%C3%A9sum%C3%A9.mp4")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(self.data)}")
+        if self.path.startswith("/archive"):
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''backups%2Farchive.zip")
+        elif self.path == "/page":
+            self.send_header("Content-Type", "text/html")
+        else:
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''R%C3%A9sum%C3%A9.mp4")
         self.send_header("ETag", '"server-version"')
-        self.send_header("Content-Length", str(len(self.data) - start))
+        self.send_header("Content-Length", str(end - start + 1))
         self.end_headers()
         if not head:
             try:
-                self.wfile.write(self.data[start:])
+                self.wfile.write(self.data[start:end + 1])
             except ConnectionError:
                 pass
 
@@ -85,6 +99,33 @@ class DirectDownloadTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), MediaServer.data)
             self.assertEqual(reports[-1].transferred + partial_size, len(MediaServer.data))
             self.assertIn(("GET", f"bytes={partial_size}-"), MediaServer.requests)
+
+    def test_general_file_uses_existing_resume_and_recovery(self):
+        url = self.url.replace("/asset", "/archive")
+        (item,) = engines.analyze(url, Event()).items
+        (choice,) = item.formats
+        self.assertEqual((item.title, choice.extension), ("archive", "zip"))
+        self.assertEqual(choice.source_bytes, len(MediaServer.data))
+        with tempfile.TemporaryDirectory() as directory:
+            staging = Path(directory)
+            cancel = Event()
+            with self.assertRaises(engines.DownloadCancelled):
+                engines.download(item, choice, staging, lambda _: cancel.set(), cancel)
+            offset = (staging / ".download.part").stat().st_size
+            path = engines.download(item, choice, staging, lambda _: None, Event())
+            self.assertIn(("GET", f"bytes={offset}-"), MediaServer.requests)
+            self.assertEqual(path.name, "archive.zip")
+            self.assertEqual(path.read_bytes(), MediaServer.data)
+            with patch.object(engines, "_open_http", side_effect=AssertionError("unexpected network access")):
+                self.assertEqual(engines.download(item, choice, staging, lambda _: None, Event()), path)
+
+    def test_file_probe_leaves_web_pages_for_media_analysis(self):
+        url = self.url.split("/asset")[0] + "/page"
+        with self.assertRaisesRegex(engines.EngineError, "direct file"):
+            engines.probe_file(url, Event())
+        with patch.object(engines, "_yt_analysis") as analyze:
+            self.assertIs(engines.analyze(url, Event()), analyze.return_value)
+            analyze.assert_called_once()
 
     def test_completed_staging_file_is_reused_without_another_transfer(self):
         (item,) = engines.analyze(self.url, Event()).items
