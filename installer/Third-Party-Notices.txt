@@ -1,4 +1,4 @@
-Pickup uses separate runtime components, including media tools installed on demand. Their respective licenses,
+Pickup uses separate runtime components, including media and torrent tools installed on demand. Their respective licenses,
 source releases, and third-party notices are maintained upstream.
 
 Qt for Python (PySide6 Essentials and Shiboken)
@@ -23,5 +23,8 @@ Deno
   https://github.com/denoland/deno/blob/main/LICENSE.md
 gallery-dl
   https://github.com/mikf/gallery-dl/blob/master/LICENSE
+aria2
+  https://github.com/aria2/aria2/releases/tag/release-1.37.0
+  https://github.com/aria2/aria2/blob/release-1.37.0/COPYING
 PyInstaller bootloader
   https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt

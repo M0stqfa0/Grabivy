@@ -1,6 +1,6 @@
 # Pickup Download Manager
 
-Pickup is a Windows download manager for direct files, media, and playlists. It runs locally and does not require an account, server, subscription, or paid API.
+Pickup is a Windows download manager for direct files, media, playlists, and BitTorrent. It runs locally and does not require an account, server, subscription, or paid API.
 
 Get the Windows installer or the portable executable from [GitHub Releases](https://github.com/M0stqfa0/Grabivy/releases).
 
@@ -17,6 +17,12 @@ Enable **Automatically download direct file links copied to the clipboard** in *
 Pickup closes to the Windows notification area by default. Open it again from the tray or its shortcut. Choose **Quit** from the tray menu to exit.
 
 The Windows app downloads the tools it needs for media analysis, playlists, galleries, or conversion on first use. Pickup verifies those downloads and caches them per Windows user. Direct HTTP and HTTPS downloads and clipboard capture work before the media cache is set up.
+
+### Torrents
+
+Paste a magnet or torrent URL into **Downloads** and select **Add link**. Select **Open torrent** to browse for local `.torrent` files, or drop them onto the window. Review the torrent and destination before queuing. Multi-file torrents appear as one queue entry and keep their folder structure.
+
+Pickup downloads and verifies the aria2 engine on the first torrent transfer. BitTorrent v1 sources support pause, resume, retry, and the queue's speed limit. BitTorrent v2-only torrents are unsupported. Pickup can upload pieces to peers during a transfer and stops seeding when it finishes. Clipboard auto-download applies to direct files and does not start a peer-to-peer transfer.
 
 Use **Converter** for local video and audio files. **Statistics** shows tracked
 transfer usage and includes a manual storage calculator.
