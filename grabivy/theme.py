@@ -65,7 +65,7 @@ def stylesheet(theme: str) -> str:
     return f"""
         QWidget {{
             font-family: "Segoe UI", "Noto Sans", sans-serif;
-            font-size: 14px; color: {p["text"]};
+            font-size: 14px; color: {p["text"]}; outline: none;
         }}
         QMainWindow, QWidget#canvas, QWidget#scrollBody, QScrollArea {{
             background: {p["canvas"]};
@@ -86,9 +86,6 @@ def stylesheet(theme: str) -> str:
         QPushButton#navItem:checked {{
             color: {p["text"]}; font-weight: 700; background: {p["soft_accent"]};
             border-left: 3px solid {p["progress"]}; padding-left: 6px;
-        }}
-        QPushButton#navItem:focus, QPushButton#themeOption:focus {{
-            border: 1px solid {p["accent"]};
         }}
         QFrame#themeSwitch {{
             background: {p["subtle"]}; border: 1px solid {p["border"]}; border-radius: 10px;
@@ -189,11 +186,6 @@ def stylesheet(theme: str) -> str:
             padding-left: 19px; padding-right: 19px;
         }}
         QPushButton#primary:hover, QPushButton#primaryButton:hover {{ background: {p["accent_hover"]}; }}
-        QPushButton:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
-        QDoubleSpinBox:focus, QListWidget:focus, QTableWidget:focus, QPlainTextEdit:focus {{
-            border: 1px solid {p["accent"]};
-        }}
-        QPushButton#primary:focus, QPushButton#primaryButton:focus {{ border: 1px solid {p["text"]}; }}
         QPushButton:disabled, QPushButton#primary:disabled, QPushButton#primaryButton:disabled {{
             color: {p["muted"]}; background: {p["subtle"]}; border-color: {p["border"]};
         }}

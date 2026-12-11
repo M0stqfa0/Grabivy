@@ -91,6 +91,14 @@ QUEUE_FILTERS = {
     "Queued": {"queued"},
     "Paused": {"paused"},
 }
+UPDATE_RETRYABLE_ERRORS = {
+    QNetworkReply.NetworkError.ConnectionRefusedError,
+    QNetworkReply.NetworkError.RemoteHostClosedError,
+    QNetworkReply.NetworkError.HostNotFoundError,
+    QNetworkReply.NetworkError.TimeoutError,
+    QNetworkReply.NetworkError.TemporaryNetworkFailureError,
+    QNetworkReply.NetworkError.UnknownNetworkError,
+}
 
 def _label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
     widget = QLabel(text)
@@ -898,7 +906,9 @@ class MainWindow(QMainWindow):
         self.download_update.hide()
         self.update_status.show()
         self._feedback(self.update_status, "Checking GitHub for updates…")
+        self._request_latest_release(retry=True)
 
+    def _request_latest_release(self, *, retry: bool) -> None:
         request = QNetworkRequest(QUrl(LATEST_RELEASE_API))
         request.setRawHeader(b"Accept", b"application/vnd.github+json")
         request.setRawHeader(b"User-Agent", f"{APP_NAME}/{__version__}".encode("ascii"))
@@ -911,35 +921,50 @@ class MainWindow(QMainWindow):
         limit = 2 * 1024 * 1024
         reply.setReadBufferSize(limit + 1)
         reply.readyRead.connect(lambda: reply.abort() if reply.bytesAvailable() > limit else None)
-        reply.finished.connect(lambda: self._update_check_finished(reply, limit))
+        reply.finished.connect(lambda: self._update_check_finished(reply, limit, retry=retry))
 
-    def _update_check_finished(self, reply: QNetworkReply, limit: int) -> None:
+    def _update_check_finished(self, reply: QNetworkReply, limit: int, *, retry: bool) -> None:
+        reply.deleteLater()
+        status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        error = reply.error()
+        headers = {bytes(name).lower(): bytes(value) for name, value in reply.rawHeaderPairs()}
+        retry_after = b"retry-after" in headers
+        transient = status in (408, 500, 502, 503, 504) or error in UPDATE_RETRYABLE_ERRORS
+        if retry and transient and not retry_after:
+            self._feedback(self.update_status, "Retrying GitHub…")
+            QTimer.singleShot(750, self, lambda: self._request_latest_release(retry=False))
+            return
+
+        self.check_updates.setEnabled(True)
+        if error != QNetworkReply.NetworkError.NoError or reply.bytesAvailable() > limit:
+            rate_limited = status == 429 or (
+                status == 403 and (retry_after or headers.get(b"x-ratelimit-remaining") == b"0")
+            )
+            message = (
+                "GitHub’s request limit was reached. Try again later."
+                if rate_limited else "Couldn’t check GitHub. Try again in a moment."
+            )
+            self._feedback(self.update_status, message, "warning")
+            return
         try:
-            if reply.error() != QNetworkReply.NetworkError.NoError or reply.bytesAvailable() > limit:
-                self._feedback(self.update_status, "Couldn’t check GitHub. Try again in a moment.", "warning")
-                return
-            try:
-                release = json.loads(bytes(reply.readAll()))
-                update = available_update(release, __version__, portable=self._portable)
-            except ValueError:
-                self._feedback(self.update_status, "GitHub returned unexpected release information.", "warning")
-                return
+            release = json.loads(bytes(reply.readAll()))
+            update = available_update(release, __version__, portable=self._portable)
+        except ValueError:
+            self._feedback(self.update_status, "GitHub returned unexpected release information.", "warning")
+            return
 
-            if update is None:
-                self._feedback(self.update_status, "You’re up to date.", "success")
-                return
-            version, self._update_url = update
-            if self._update_url is None:
-                self._feedback(
-                    self.update_status, f"Version {version} is available. Your Windows download isn’t ready yet.",
-                    "warning",
-                )
-                return
-            self._feedback(self.update_status, f"Version {version} is available.", "success")
-            self.download_update.show()
-        finally:
-            self.check_updates.setEnabled(True)
-            reply.deleteLater()
+        if update is None:
+            self._feedback(self.update_status, "You’re up to date.", "success")
+            return
+        version, self._update_url = update
+        if self._update_url is None:
+            self._feedback(
+                self.update_status, f"Version {version} is available. Your Windows download isn’t ready yet.",
+                "warning",
+            )
+            return
+        self._feedback(self.update_status, f"Version {version} is available.", "success")
+        self.download_update.show()
 
     def _download_update(self) -> None:
         if self._update_url and not QDesktopServices.openUrl(QUrl(self._update_url)):

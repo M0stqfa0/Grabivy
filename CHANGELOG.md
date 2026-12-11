@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+- **Check for updates** retries temporary connection or GitHub failures once and explains when GitHub rate-limits the check.
+- Clicking controls such as the sidebar buttons and History table no longer draws a focus outline. The selected sidebar item keeps its blue left marker.
+
 ## 0.5.2
 
 - Fresh installations use the Pickup folder, and new downloads default to Downloads/Pickup. Existing settings and download history carry over.

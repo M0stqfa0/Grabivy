@@ -3,12 +3,18 @@
 import json
 import wave
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import (
+    BaseHTTPRequestHandler,
+    SimpleHTTPRequestHandler,
+    ThreadingHTTPServer,
+)
 from pathlib import Path
 from threading import Thread
 from time import monotonic, sleep
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from grabivy import engines
@@ -56,6 +62,88 @@ def deliver(item, choice, staging, progress, event, *, rate_limit=0):
     output.write_bytes(b"new file")
     progress(Progress(8, 8, transferred=8))
     return output
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_sidebar_and_history_keep_their_borders_on_click(app, tmp_path, theme):
+    from grabivy.theme import PALETTES
+    from grabivy.ui import MainWindow
+
+    controller = Controller(tmp_path / "queue.db", tmp_path / "downloads")
+    controller.update_settings(theme=theme)
+    window = MainWindow(controller)
+    window.show()
+    window.activateWindow()
+    try:
+        history = window.navigation["History"]
+        table = window.history_table
+        QTest.mouseClick(history, Qt.MouseButton.LeftButton)
+        wait_for(app, history.hasFocus)
+        assert history.isChecked()
+        focused_sidebar = history.grab().toImage()
+
+        QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton)
+        wait_for(app, table.hasFocus)
+        assert history.grab().toImage() == focused_sidebar
+        assert focused_sidebar.pixelColor(0, focused_sidebar.height() // 2).name() == PALETTES[theme]["progress"]
+        focused_table = table.grab().toImage()
+
+        QTest.mouseClick(history, Qt.MouseButton.LeftButton)
+        wait_for(app, history.hasFocus)
+        assert table.grab().toImage() == focused_table
+        assert focused_table.pixelColor(focused_table.width() // 2, focused_table.height() - 1).name() == (
+            PALETTES[theme]["border"]
+        )
+    finally:
+        window.close()
+        controller.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("statuses", "expected"),
+    [
+        ((503, 200), "You’re up to date."),
+        ((503, 503), "Couldn’t check GitHub. Try again in a moment."),
+        ((429,), "GitHub’s request limit was reached. Try again later."),
+        ((403,), "GitHub’s request limit was reached. Try again later."),
+    ],
+)
+def test_update_check_handles_github_errors(app, tmp_path, monkeypatch, statuses, expected):
+    from grabivy import __version__, ui
+
+    requests = []
+
+    class ReleaseHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            status = statuses[len(requests)]
+            requests.append(self.path)
+            self.send_response(status)
+            response = b""
+            if status == 200:
+                response = json.dumps({
+                    "tag_name": f"v{__version__}", "draft": False, "prerelease": False, "assets": [],
+                }).encode()
+            if status == 403:
+                self.send_header("X-RateLimit-Remaining", "0")
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), ReleaseHandler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setattr(ui, "LATEST_RELEASE_API", f"http://127.0.0.1:{server.server_port}/latest")
+        controller = Controller(tmp_path / "queue.db", tmp_path / "downloads")
+        window = ui.MainWindow(controller)
+        try:
+            window.navigation["Settings"].click()
+            window.check_updates.click()
+            wait_for(app, window.check_updates.isEnabled)
+            assert window.update_status.text() == expected
+            assert requests == ["/latest"] * len(statuses)
+        finally:
+            window.close()
+            controller.shutdown()
+            server.shutdown()
 
 
 def test_first_use_tool_progress_stays_visible_across_pages(app, tmp_path):
