@@ -24,7 +24,7 @@ $release = Join-Path $project 'release'
 $icon = Join-Path $project 'grabivy\assets\grabivy.ico'
 $assets = Join-Path $project 'grabivy\assets'
 $runtimeNotices = Join-Path $project 'installer\Third-Party-Notices.txt'
-$appName = if ($SingleFile) { 'Grabivy-Portable' } else { 'Grabivy' }
+$appName = if ($SingleFile) { 'Pickup-Portable' } else { 'Grabivy' }
 $bundleMode = if ($SingleFile) { '--onefile' } else { '--onedir' }
 $pyInstallerArgs = @(
     '-m', 'PyInstaller', '--noconfirm', '--noupx', '--windowed', $bundleMode,

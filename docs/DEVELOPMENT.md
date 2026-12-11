@@ -24,9 +24,9 @@ Use 64-bit Python with the project’s `build` extra and Inno Setup 6.
 .\scripts\build_windows.ps1 -SingleFile
 ```
 
-- `release/Grabivy-Setup.exe` installs Pickup for the current Windows user and adds a Start menu shortcut.
+- `release/Pickup-Setup.exe` installs Pickup for the current Windows user and adds a Start menu shortcut.
 - `dist/Grabivy/Grabivy.exe` launches the standalone build. Keep the `_internal` directory alongside it.
-- `dist/Grabivy-Portable.exe` packages the app in one executable and extracts the runtime on launch.
+- `dist/Pickup-Portable.exe` packages the app in one executable and extracts the runtime on launch.
 
 Use `-SkipInstaller` to build only the standalone app, `-InstallerOnly` to package an existing standalone build, or `-InnoCompiler` to provide a specific Inno Setup compiler. These packages target x64 Windows 10 version 1809 and later and are unsigned. See the [release checklist](RELEASING.md) for verification and publishing.
 

@@ -380,17 +380,19 @@ def test_theme_switch_preserves_unsaved_settings_and_persists(app, tmp_path):
         reopened.shutdown()
 
 
-@pytest.mark.parametrize("portable,filename", [(False, "Grabivy-Setup.exe"), (True, "Grabivy-Portable.exe")])
-def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypatch, portable, filename):
+@pytest.mark.parametrize("portable,kind", [(False, "Setup"), (True, "Portable")])
+@pytest.mark.parametrize("brand", ["Pickup", "Grabivy"])
+def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypatch, portable, kind, brand):
     from grabivy import ui
 
     fixture = tmp_path / "release.json"
+    filename = f"{brand}-{kind}.exe"
     release_url = "https://github.com/M0stqfa0/Pickup-Download-Manager/releases/download/v0.4.0"
     release = {
         "tag_name": "v0.4.0", "draft": False, "prerelease": False,
         "assets": [
             {"name": name, "state": "uploaded", "browser_download_url": f"{release_url}/{name}"}
-            for name in ("Grabivy-Setup.exe", "Grabivy-Portable.exe")
+            for name in (f"{brand}-Setup.exe", f"{brand}-Portable.exe")
         ],
     }
     fixture.write_text(json.dumps(release), encoding="utf-8")

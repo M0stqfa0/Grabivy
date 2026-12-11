@@ -21,7 +21,7 @@ Run each stage before publishing.
 | Media tools | With an empty cache, open a playlist and verify that the required tools install and verify their checksums. Confirm a second analysis uses the cache. Test cancellation and a failed integrity check. |
 | BitTorrent | Set `PICKUP_ARIA2_TEST` to the path of the pinned `aria2c.exe` and run `pytest tests/test_torrent.py`. Verify torrent metadata persists, a magnet downloads from a local peer, and a paused multi-file transfer resumes after restart. Verify first-use aria2 download with an empty tool cache. |
 | Tray and packages | Run both packages with `--smoke-test`. Verify close-to-tray, reopening from the shortcut, and explicit Quit. Install, launch, and uninstall the setup package in a test location, then compare sizes with the previous version. |
-| Rename upgrade | Check that the older updater finds both release assets. Open an existing Grabivy profile in Pickup and verify preferences, queue, partial downloads, and history. |
+| Rename upgrade | Check that Pickup selects the matching installer or portable asset. Open an existing Grabivy profile in Pickup and verify preferences, queue, partial downloads, and history. |
 
 Use a clean Windows test machine when available. Treat a failed test or an older output file as a failed build.
 
@@ -30,7 +30,7 @@ Use a clean Windows test machine when available. Treat a failed test or an older
 ```powershell
 $tag = 'v0.1.0' # Replace with the version being released.
 $commit = git rev-parse HEAD
-$assets = @('release/Grabivy-Setup.exe', 'dist/Grabivy-Portable.exe')
+$assets = @('release/Pickup-Setup.exe', 'dist/Pickup-Portable.exe')
 Get-FileHash -LiteralPath $assets -Algorithm SHA256 |
     ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) } |
     Set-Content -Encoding ascii release/SHA256SUMS.txt
@@ -44,6 +44,6 @@ gh release view $tag --json assets,isDraft,url
 
 For the release notes, you can pass a file containing only the current changelog entry.
 
-Keep stable tags in the `vMAJOR.MINOR.PATCH` format and preserve both asset names. Older versions' **Check for updates** uses the published stable tag and the matching asset to select the download.
+Keep stable tags in the `vMAJOR.MINOR.PATCH` format and use both Pickup asset names. **Check for updates** selects the matching asset from the published stable release.
 
 5. Confirm that the draft shows both executables and the checksum file, then publish it with `gh release edit $tag --draft=false`. Keep previous release tags and assets intact so users can download older versions.

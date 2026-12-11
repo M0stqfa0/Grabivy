@@ -27,14 +27,16 @@ def available_update(
     if tuple(map(int, version.split("."))) <= tuple(map(int, current_version.split("."))):
         return None
 
-    name = "Grabivy-Portable.exe" if portable else "Grabivy-Setup.exe"
-    url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
-    for asset in release["assets"]:
-        if (
+    kind = "Portable" if portable else "Setup"
+    for brand in ("Pickup", "Grabivy"):
+        name = f"{brand}-{kind}.exe"
+        url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
+        if any(
             isinstance(asset, dict)
             and asset.get("name") == name
             and asset.get("state") == "uploaded"
             and asset.get("browser_download_url") == url
+            for asset in release["assets"]
         ):
             return version, url
     return version, None
