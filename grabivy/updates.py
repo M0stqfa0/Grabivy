@@ -1,8 +1,8 @@
-"""Select the matching Windows download from Grabivy's latest stable release."""
+"""Select the matching Windows download from Pickup's latest stable release."""
 
 import re
 
-REPOSITORY = "M0stqfa0/Grabivy"
+REPOSITORY = "M0stqfa0/Pickup-Download-Manager"
 LATEST_RELEASE_API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 PORTABLE_BUILD_MARKER = "grabivy-portable-build"
 _STABLE_VERSION = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}")

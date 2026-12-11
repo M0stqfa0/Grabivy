@@ -385,7 +385,7 @@ def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypat
     from grabivy import ui
 
     fixture = tmp_path / "release.json"
-    release_url = "https://github.com/M0stqfa0/Grabivy/releases/download/v0.4.0"
+    release_url = "https://github.com/M0stqfa0/Pickup-Download-Manager/releases/download/v0.4.0"
     release = {
         "tag_name": "v0.4.0", "draft": False, "prerelease": False,
         "assets": [

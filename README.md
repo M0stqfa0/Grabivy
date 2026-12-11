@@ -2,7 +2,7 @@
 
 Pickup is a Windows download manager for direct files, media, playlists, and BitTorrent. It runs locally and does not require an account, server, subscription, or paid API.
 
-Get the Windows installer or the portable executable from [GitHub Releases](https://github.com/M0stqfa0/Grabivy/releases).
+Get the Windows installer or the portable executable from [GitHub Releases](https://github.com/M0stqfa0/Pickup-Download-Manager/releases).
 
 ## Use the app
 
