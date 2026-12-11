@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer, Signal
 
-from . import engines
+from . import engines, torrent
 from .models import Analysis, FormatChoice, Job, MediaItem, Progress, media_identity
 from .store import Store
 
@@ -81,13 +81,15 @@ class Controller(QObject):
         for job in self._jobs.values():
             if job.pending_output:
                 pending = Path(job.pending_output)
-                if pending.is_file():
+                if pending.is_file() or (job.choice.key == "torrent" and pending.is_dir()):
                     source = job.pending_source or pending.name
                     try:
                         staging = checked_staging(self._staging(job), job.destination_root)
                         staged = staging / source
                         recovered = (
-                            Path(source).name == source
+                            (Path(source).name == source or (
+                                job.choice.key == "torrent" and Path(source).parts == ("payload", Path(source).name)
+                            ))
                             and not pending.is_symlink()
                             and pending.parent.resolve() == staging.parent.parent
                             and (not staged.exists() or self._same_file(staged, pending))
@@ -117,13 +119,20 @@ class Controller(QObject):
         if not urls:
             self.notice.emit("Paste a download URL to analyze.")
             return
-        if any(not self._valid_url(value) for value in urls):
-            self.notice.emit("Enter HTTP or HTTPS URLs without embedded credentials.")
+        if any(not (self._valid_url(value) or value.lower().startswith("magnet:")) for value in urls):
+            self.notice.emit("Enter HTTP or HTTPS URLs without embedded credentials, or paste a magnet link.")
             return
+        self._start_analysis(urls)
+
+    def analyze_torrent_files(self, files: list[Path]) -> None:
+        if files and self._analysis_stop is None and not self._closing:
+            self._start_analysis(tuple(dict.fromkeys(files)))
+
+    def _start_analysis(self, sources: tuple[str | Path, ...]) -> None:
         event = Event()
         self._analysis_stop = event
         self.busy_changed.emit(True)
-        self._pool.submit(self._inspect, urls, event)
+        self._pool.submit(self._inspect, sources, event)
 
     def cancel_analysis(self) -> None:
         if self._analysis_stop is not None:
@@ -186,14 +195,18 @@ class Controller(QObject):
         except ValueError:
             return False
 
-    def _inspect(self, urls: tuple[str, ...], event: Event) -> None:
+    def _inspect(self, sources: tuple[str | Path, ...], event: Event) -> None:
         results = []
         errors = []
-        for url in urls:
+        for source in sources:
             if event.is_set():
                 break
             try:
-                result = engines.analyze(url, event)
+                if isinstance(source, Path):
+                    with source.open("rb") as stream:
+                        result = torrent.analyze_file(source.absolute().as_uri(), stream, event)
+                else:
+                    result = engines.analyze(source, event)
                 if result.items:
                     results.append(result)
                 else:
@@ -202,6 +215,8 @@ class Controller(QObject):
                 break
             except engines.EngineError as error:
                 errors.append(str(error))
+            except OSError:
+                errors.append("The source could not be read. Check the file or connection and try again.")
             except Exception:
                 LOGGER.exception("Media analysis failed")
                 errors.append("Media analysis failed. See the diagnostic log.")
@@ -271,7 +286,9 @@ class Controller(QObject):
     @staticmethod
     def _blocks_duplicate(job: Job) -> bool:
         if job.status == "completed":
-            return bool(job.output and Path(job.output).is_file())
+            return bool(job.output and (
+                Path(job.output).is_file() or (job.choice.key == "torrent" and Path(job.output).is_dir())
+            ))
         return job.status not in HISTORY
 
     def _schedule(self) -> None:
@@ -298,13 +315,13 @@ class Controller(QObject):
         self._attempt_bytes[job.id] = 0
         self._pool.submit(
             self._transfer, job.id, job.item, job.choice, self._staging(job), event,
-            self.settings["rate_limit"], job.destination_root,
+            self.settings["rate_limit"], job.destination_root, job.downloaded,
         )
         self.jobs_changed.emit()
 
     def _transfer(
         self, job_id: str, item: MediaItem, choice: FormatChoice,
-        staging: Path, event: Event, rate_limit: int, destination_root: str,
+        staging: Path, event: Event, rate_limit: int, destination_root: str, prior_bytes: int = 0,
     ) -> None:
         last_at = 0.0
         last_phase = ""
@@ -323,7 +340,8 @@ class Controller(QObject):
             checked = checked_staging(staging, destination_root)
             checked.mkdir(parents=True, exist_ok=True)
             checked_staging(staging, destination_root)
-            output = engines.download(item, choice, checked, report, event, rate_limit=rate_limit)
+            options = {"prior_bytes": prior_bytes} if choice.key == "torrent" else {}
+            output = engines.download(item, choice, checked, report, event, rate_limit=rate_limit, **options)
         except (engines.EngineError, OSError) as failure:
             error = failure
         except Exception as failure:
@@ -406,23 +424,27 @@ class Controller(QObject):
     def _publish(self, job: Job, output: Path) -> None:
         staging = checked_staging(self._staging(job), job.destination_root)
         output = output.resolve(strict=True)
-        if not output.is_file() or output.parent != staging:
+        is_torrent = job.choice.key == "torrent"
+        directory = is_torrent and output.is_dir()
+        expected_parent = staging / "payload" if is_torrent else staging
+        if not (output.is_file() or directory) or output.parent != expected_parent:
             raise OSError("The engine returned a file outside the download workspace.")
         folder = staging.parent.parent
         prefix = f"{job.number:03d} - " if job.number else ""
-        stem = safe_name(output.stem)
+        stem = safe_name(output.name if directory else output.stem)
+        extension = "" if directory else output.suffix
         index = 1
         while True:
             suffix = "" if index == 1 else f" ({index})"
-            final = folder / f"{prefix}{stem}{suffix}{output.suffix}"
-            if final.exists():
+            final = folder / f"{prefix}{stem}{suffix}{extension}"
+            if os.path.lexists(final):
                 index += 1
                 continue
             job.pending_output = str(final)
-            job.pending_source = output.name
+            job.pending_source = str(output.relative_to(staging))
             self.store.save(job)
             try:
-                if os.name == "nt":
+                if os.name == "nt" or directory:
                     output.rename(final)
                 else:
                     os.link(output, final)

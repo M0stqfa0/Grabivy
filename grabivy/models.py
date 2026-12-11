@@ -25,6 +25,7 @@ class MediaItem:
     formats: tuple[FormatChoice, ...] = ()
     platform: str = ""
     media_id: str = ""
+    torrent_metadata: str = ""
 
 
 def media_identity(item: MediaItem) -> tuple[str, str]:

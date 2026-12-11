@@ -24,7 +24,13 @@ class ToolPackage:
 
 
 _FFMPEG = "ffmpeg-9.1-full_build-shared"
+_ARIA2 = "aria2-1.37.0-win-64bit-build1"
 PACKAGES = {
+    "aria2c": ToolPackage(
+        "1.37.0", f"https://github.com/aria2/aria2/releases/download/release-1.37.0/{_ARIA2}.zip",
+        "67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288",
+        "aria2c.exe", "zip", tuple(f"{_ARIA2}/{name}" for name in ("aria2c.exe", "COPYING", "LICENSE.OpenSSL")),
+    ),
     "yt-dlp": ToolPackage(
         "2026.12.06",
         "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.exe",
@@ -79,7 +85,8 @@ class MediaTools:
             if folder.exists() and all((folder / file).is_file() for file in required):
                 return str(folder / package.executable)
             if self.status:
-                self.status(f"Downloading {name} for media support. This is only needed once.")
+                feature = "torrent downloads" if name == "aria2c" else "media support"
+                self.status(f"Downloading {name} for {feature}. This is only needed once.")
             self.root.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(prefix=f".{name}-", dir=self.root) as workspace:
                 scratch = Path(workspace)

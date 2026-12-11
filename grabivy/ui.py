@@ -155,7 +155,7 @@ def _download_urls(text: str) -> list[str]:
             url = urlsplit(part)
         except ValueError:
             continue
-        if url.scheme in {"https", "http"} and url.hostname:
+        if (url.scheme in {"https", "http"} and url.hostname) or url.scheme == "magnet":
             urls.append(part)
     return list(dict.fromkeys(urls))
 
@@ -467,7 +467,7 @@ class MainWindow(QMainWindow):
         self.url_input = QLineEdit()
         self.url_input.setObjectName("urlInput")
         self.url_input.setAccessibleName("Download URL")
-        self.url_input.setPlaceholderText("Paste or drop a link here")
+        self.url_input.setPlaceholderText("Paste a download or magnet link")
         self.url_input.setClearButtonEnabled(True)
         self.url_input.setMinimumWidth(100)
         self.url_input.setMaxLength(1_000_000)
@@ -475,6 +475,9 @@ class MainWindow(QMainWindow):
         self.batch_button = _button("Add multiple")
         self.batch_button.setToolTip("Paste several URLs to review together")
         self.batch_button.clicked.connect(self._batch_dialog)
+        self.torrent_button = _button("Open torrent")
+        self.torrent_button.setToolTip("Choose one or more .torrent files")
+        self.torrent_button.clicked.connect(self._browse_torrents)
         self.paste_button = _button("Paste")
         self.paste_button.setAccessibleName("Paste download link from clipboard")
         self.paste_button.clicked.connect(self._paste_links)
@@ -484,6 +487,7 @@ class MainWindow(QMainWindow):
         input_row.addWidget(self.url_input, 1)
         input_row.addWidget(self.paste_button)
         input_row.addWidget(self.batch_button)
+        input_row.addWidget(self.torrent_button)
         input_row.addWidget(self.analyze_button)
         entry_layout.addLayout(input_row)
         self.input_feedback = _label("", "feedback", True)
@@ -979,6 +983,7 @@ class MainWindow(QMainWindow):
         self.analyze_button.setText("Cancel analysis" if busy else "Add link")
         self.url_input.setReadOnly(busy)
         self.batch_button.setEnabled(not busy)
+        self.torrent_button.setEnabled(not busy)
         self.paste_button.setEnabled(not busy)
         if busy:
             self._feedback(self.input_feedback, "Checking the download link…")
@@ -986,7 +991,7 @@ class MainWindow(QMainWindow):
     def _paste_links(self) -> None:
         urls = _download_urls(QApplication.clipboard().text())
         if not urls:
-            self._feedback(self.input_feedback, "Copy an HTTP or HTTPS link, then select Paste.", "warning")
+            self._feedback(self.input_feedback, "Copy a download or magnet link, then select Paste.", "warning")
             return
         self._clear_analysis()
         self.url_input.setText(" ".join(urls))
@@ -1025,6 +1030,18 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.url_input.setText(" ".join(editor.toPlainText().split()))
             self._submit_url()
+
+    def _browse_torrents(self) -> None:
+        files, _ = QFileDialog.getOpenFileNames(self, "Open torrent files", "", "BitTorrent files (*.torrent)")
+        if files:
+            self._inspect_torrents([Path(path) for path in files])
+
+    def _inspect_torrents(self, files: list[Path]) -> None:
+        self._show_page("Downloads")
+        self._clear_analysis()
+        self.url_input.clear()
+        self._input_started = True
+        self.controller.analyze_torrent_files(files)
 
     def _clear_analysis(self) -> None:
         self.analysis = None
@@ -1507,7 +1524,7 @@ class MainWindow(QMainWindow):
         handler[action](job.id)
 
     def _open_output(self, path: Path, *, folder: bool = False) -> None:
-        if folder or not is_media_filename(path):
+        if not path.is_dir() and (folder or not is_media_filename(path)):
             path = path.parent
         if not path.exists() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
             self._notice("The downloaded file or folder could not be opened.")
@@ -1567,18 +1584,30 @@ class MainWindow(QMainWindow):
             self.controller.capture_clipboard(_download_urls(QApplication.clipboard().text()))
 
     @staticmethod
+    def _drop_torrents(event) -> list[Path]:
+        return [
+            Path(url.toLocalFile()) for url in event.mimeData().urls()
+            if url.isLocalFile() and Path(url.toLocalFile()).suffix.lower() == ".torrent"
+        ]
+
+    @staticmethod
     def _drop_urls(event) -> list[str]:
         mime = event.mimeData()
         from_mime = " ".join(url.toString(QUrl.ComponentFormattingOption.FullyEncoded) for url in mime.urls())
         return _download_urls(from_mime or mime.text())
 
     def dragEnterEvent(self, event) -> None:
-        if not self._analysis_in_progress and self._drop_urls(event):
+        if not self._analysis_in_progress and (self._drop_torrents(event) or self._drop_urls(event)):
             event.acceptProposedAction()
             return
         event.ignore()
 
     def dropEvent(self, event) -> None:
+        files = self._drop_torrents(event) if not self._analysis_in_progress else []
+        if files:
+            self._inspect_torrents(files)
+            event.acceptProposedAction()
+            return
         urls = self._drop_urls(event) if not self._analysis_in_progress else []
         if urls:
             self._show_page("Downloads")

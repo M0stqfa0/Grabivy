@@ -19,6 +19,7 @@ Run each stage before publishing.
 | Direct files | Verify an extensionless file URL, pause/resume with an HTTP range, and fallback from HTML to media analysis. |
 | Clipboard and queue | Copy a batch containing a file and a media page with the Pickup window hidden. Verify that the file completes once and appears in History. |
 | Media tools | With an empty cache, open a playlist and verify that the required tools install and verify their checksums. Confirm a second analysis uses the cache. Test cancellation and a failed integrity check. |
+| BitTorrent | Set `PICKUP_ARIA2_TEST` to the path of the pinned `aria2c.exe` and run `pytest tests/test_torrent.py`. Verify torrent metadata persists, a magnet downloads from a local peer, and a paused multi-file transfer resumes after restart. Verify first-use aria2 download with an empty tool cache. |
 | Tray and packages | Run both packages with `--smoke-test`. Verify close-to-tray, reopening from the shortcut, and explicit Quit. Install, launch, and uninstall the setup package in a test location, then compare sizes with the previous version. |
 | Rename upgrade | Check that the older updater finds both release assets. Open an existing Grabivy profile in Pickup and verify preferences, queue, partial downloads, and history. |
 

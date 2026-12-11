@@ -26,6 +26,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from . import torrent
 from .media_tools import MediaToolError, MediaTools
 from .models import Analysis, FormatChoice, MediaItem, Progress
 from .processes import own_process
@@ -201,7 +202,7 @@ def _http_error(error: Exception) -> EngineError:
     return EngineError("The connection to the file server failed or timed out.", retryable=True)
 
 
-def probe_file(url: str, cancel: Event) -> Analysis:
+def probe_file(url: str, cancel: Event, *, inspect_torrent: bool = False) -> Analysis:
     """Inspect an HTTP response without invoking a media extractor."""
     _check_cancel(cancel)
     url = _validate_url(url)
@@ -216,6 +217,8 @@ def probe_file(url: str, cancel: Event) -> Analysis:
         with response:
             _check_cancel(cancel)
             media = _response_file(response.headers, response.url)
+            if inspect_torrent and response.headers.get_content_type() == "application/x-bittorrent":
+                media = (media[0] if media else "torrent", "torrent")
             if media is None:
                 raise EngineError("This address did not return a direct file.")
             name, extension = media
@@ -728,11 +731,23 @@ def _is_youtube(host: str) -> bool:
     return host in {"youtu.be", "youtube.com"} or host.endswith(".youtube.com")
 
 
+def _remote_torrent(url: str, cancel: Event) -> Analysis:
+    try:
+        with _open_http(url, "GET") as response:
+            return torrent.analyze_file(url, response, cancel)
+    except (HTTPError, URLError, TimeoutError) as error:
+        raise _http_error(error) from None
+
+
 def analyze(url: str, cancel: Event) -> Analysis:
     """Inspect a direct file or resolve media and playlists from a page."""
     _check_cancel(cancel)
+    if url.lower().startswith("magnet:"):
+        return torrent.analyze_magnet(url)
     url = _validate_url(url)
     parsed = urlsplit(url)
+    if unquote(parsed.path).lower().endswith(".torrent"):
+        return _remote_torrent(url, cancel)
     host = parsed.hostname or ""
     if _is_youtube(host):
         return _yt_analysis(url, cancel)
@@ -746,11 +761,15 @@ def analyze(url: str, cancel: Event) -> Analysis:
     else:
         primary, fallback = _yt_analysis, _gallery_analysis
         try:
-            return probe_file(url, cancel)
+            direct = probe_file(url, cancel, inspect_torrent=True)
         except DownloadCancelled:
             raise
         except EngineError:
             pass
+        else:
+            if direct.items[0].formats[0].extension == "torrent":
+                return _remote_torrent(url, cancel)
+            return direct
     try:
         return primary(url, cancel)
     except DownloadCancelled:
@@ -945,9 +964,12 @@ def download(
     cancel: Event,
     *,
     rate_limit: int = 0,
+    prior_bytes: int = 0,
 ) -> Path:
     """Write a selected format to a job-specific staging directory."""
     _check_cancel(cancel)
+    if choice.key == "torrent":
+        return torrent.download(item, staging, progress, cancel, rate_limit, prior_bytes)
     _validate_url(item.url)
     staging = staging.resolve()
     staging.mkdir(parents=True, exist_ok=True)
