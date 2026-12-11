@@ -2,9 +2,10 @@
 
 import os
 from pathlib import Path
+from threading import Event, Thread
 from uuid import uuid4
 
-from PySide6.QtCore import QProcess, QUrl
+from PySide6.QtCore import QProcess, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
@@ -20,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .engines import find_tool
+from .engines import EngineError, require_tool
 from .processes import own_process
 
 PRESETS = {
@@ -35,6 +36,8 @@ PRESETS = {
 
 
 class ConverterPage(QWidget):
+    _tool_ready = Signal(str, object, str)
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.process = QProcess(self)
@@ -48,6 +51,9 @@ class ConverterPage(QWidget):
         self._cancelled = False
         self._published: Path | None = None
         self._release_process = None
+        self._setup_cancel = Event()
+        self._setup_thread: Thread | None = None
+        self._tool_ready.connect(self._start_process)
         outer = QVBoxLayout(self)
         outer.setSpacing(18)
         title = QLabel("Converter")
@@ -124,10 +130,6 @@ class ConverterPage(QWidget):
         if not source.is_file():
             self.status.setText("Choose an existing source file.")
             return
-        ffmpeg = find_tool("ffmpeg")
-        if not ffmpeg:
-            self.status.setText("FFmpeg is unavailable. Install Grabivy with its bundled tools.")
-            return
         selection = self.preset.currentText()
         suffix, arguments = PRESETS[selection]
         filename, _ = QFileDialog.getSaveFileName(
@@ -153,11 +155,33 @@ class ConverterPage(QWidget):
                 arguments[arguments.index("-crf") + 1] = "38"
             else:
                 arguments.extend(["-crf", "29"])
-        self.status.setText(f"Converting {source.name}…")
+        self.status.setText("Preparing FFmpeg…")
+        self._setup_cancel.clear()
+        command = [
+            "-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-protocol_whitelist",
+            "file,pipe", "-i", str(source), *arguments, str(self.temporary),
+        ]
+        self._setup_thread = Thread(target=self._prepare_tool, args=(command,), daemon=True)
+        self._setup_thread.start()
+
+    def _prepare_tool(self, command: list[str]) -> None:
+        try:
+            program = require_tool("ffmpeg", self._setup_cancel)
+        except EngineError as error:
+            self._tool_ready.emit("", command, str(error))
+        else:
+            self._tool_ready.emit(program, command, "")
+
+    def _start_process(self, program: str, command: list[str], error: str) -> None:
+        self._setup_thread = None
+        if self._cancelled or error:
+            self.temporary = None
+            self._running(False)
+            self.status.setText("Conversion cancelled." if self._cancelled else error)
+            return
+        self.status.setText("Converting media…")
         self.process.start(
-            str(ffmpeg),
-            ["-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-protocol_whitelist",
-             "file,pipe", "-i", str(source), *arguments, str(self.temporary)],
+            program, command,
         )
 
     def _running(self, active: bool) -> None:
@@ -171,6 +195,7 @@ class ConverterPage(QWidget):
 
     def _stop(self) -> None:
         self._cancelled = True
+        self._setup_cancel.set()
         self.process.kill()
 
     def _own_process(self) -> None:
@@ -218,6 +243,9 @@ class ConverterPage(QWidget):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._published)))
 
     def shutdown(self) -> None:
+        if self._setup_thread is not None:
+            self._stop()
+            self._setup_thread.join()
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self._stop()
             self.process.waitForFinished(3000)

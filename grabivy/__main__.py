@@ -2,57 +2,23 @@
 
 import logging
 import sys
+from hashlib import sha256
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def _restore_worker_output() -> None:
-    if sys.stdout is not None and sys.stderr is not None:
-        return
-    if sys.platform != "win32":
-        return
-    import ctypes
-    import msvcrt
-    import os
-
-    get_handle = ctypes.WinDLL("kernel32").GetStdHandle
-    get_handle.argtypes = [ctypes.c_ulong]
-    get_handle.restype = ctypes.c_void_p
-    for name, handle_id in (("stdout", -11), ("stderr", -12)):
-        if getattr(sys, name) is None:
-            handle = get_handle(handle_id)
-            if handle in (None, ctypes.c_void_p(-1).value):
-                stream = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
-            else:
-                fd = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
-                stream = open(  # noqa: SIM115 - This becomes the process-wide output stream.
-                    fd, "w", encoding="utf-8", errors="replace", buffering=1, closefd=False
-                )
-            setattr(sys, name, stream)
-
-
 def main() -> int:
-    if sys.argv[1:2] == ["--internal-yt-dlp"]:
-        _restore_worker_output()
-        from yt_dlp import main as yt_main
-
-        return yt_main(sys.argv[2:]) or 0
-    if sys.argv[1:2] == ["--internal-gallery-dl"]:
-        _restore_worker_output()
-        from gallery_dl import main as gallery_main
-
-        del sys.argv[1]
-        return gallery_main() or 0
-
     from PySide6.QtCore import QLockFile, QStandardPaths, QTimer
     from PySide6.QtGui import QIcon
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
     from grabivy import __version__
     from grabivy.controller import Controller
     from grabivy.converter import ConverterPage
-    from grabivy.engines import _run_gallery, _run_yt, find_tool
+    from grabivy.engines import configure_media_tools
+    from grabivy.media_tools import MediaTools
     from grabivy.ui import MainWindow
     from grabivy.updates import PORTABLE_BUILD_MARKER
 
@@ -71,27 +37,16 @@ def main() -> int:
     app_data.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(app_data / "instance.lock"))
     lock.setStaleLockTime(0)
+    socket_name = "grabivy-" + sha256(str(app_data).casefold().encode()).hexdigest()[:24]
     if not lock.tryLock(0):
+        client = QLocalSocket()
+        client.connectToServer(socket_name)
+        if client.state() == QLocalSocket.LocalSocketState.ConnectedState or client.waitForConnected(1000):
+            return 0
         QMessageBox.information(None, "Grabivy", "Grabivy is already running.")
         return 1
     log = RotatingFileHandler(app_data / "grabivy.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[log], format="%(asctime)s %(levelname)s %(message)s")
-
-    if smoke and getattr(sys, "frozen", False):
-        import subprocess
-        from threading import Event
-
-        for run in (_run_yt, _run_gallery):
-            output = []
-            run(["--version"], Event(), output.append)
-            if not any(line[:1].isdigit() for line in output):
-                raise RuntimeError(f"{run.__name__} did not return a version.")
-        for name in ("ffmpeg", "ffprobe", "deno"):
-            tool = find_tool(name)
-            if not tool:
-                raise RuntimeError(f"{name} is missing from the runtime.")
-            version_flag = "--version" if name == "deno" else "-version"
-            subprocess.run([tool, version_flag], check=True, capture_output=True, timeout=30)
 
     downloads = (
         app_data / "downloads" if temporary else Path(
@@ -100,6 +55,8 @@ def main() -> int:
     )
     controller = Controller(app_data / "grabivy.sqlite3", downloads)
     portable = getattr(sys, "frozen", False) and Path(__file__).with_name(PORTABLE_BUILD_MARKER).is_file()
+    if getattr(sys, "frozen", False):
+        configure_media_tools(MediaTools(app_data / "media-tools", controller.media_tool_status.emit))
     window = MainWindow(controller, portable=portable)
     icon_path = Path(__file__).parent / "assets" / "grabivy.ico"
     if icon_path.is_file():
@@ -114,9 +71,35 @@ def main() -> int:
         window.raise_()
         window.activateWindow()
 
+    server = QLocalServer(app)
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+
+    def reopen_window() -> None:
+        while server.hasPendingConnections():
+            connection = server.nextPendingConnection()
+            connection.disconnectFromServer()
+            connection.deleteLater()
+        show_window()
+
+    # The instance lock is held before removing a stale endpoint.
+    QLocalServer.removeServer(socket_name)
+    if server.listen(socket_name):
+        server.newConnection.connect(reopen_window)
+    else:
+        logging.getLogger(__name__).warning("Could not start the single-instance activation listener.")
+
+    def quit_app() -> None:
+        window.close_to_tray = False
+        app.quit()
+
+    def allow_session_shutdown(_manager) -> None:
+        window.close_to_tray = False
+
+    app.commitDataRequest.connect(allow_session_shutdown)
+
     menu = QMenu(window)
     menu.addAction("Open Grabivy", show_window)
-    menu.addAction("Quit", app.quit)
+    menu.addAction("Quit", quit_app)
     tray.setContextMenu(menu)
     tray.activated.connect(
         lambda reason: show_window() if reason == QSystemTrayIcon.ActivationReason.Trigger else None
@@ -124,6 +107,7 @@ def main() -> int:
 
     def update_tray() -> None:
         enabled = bool(controller.settings["tray"] and QSystemTrayIcon.isSystemTrayAvailable())
+        window.close_to_tray = enabled
         tray.setVisible(enabled)
         app.setQuitOnLastWindowClosed(not enabled)
         if not enabled and not window.isVisible():
@@ -145,9 +129,10 @@ def main() -> int:
     window.show()
     update_tray()
     if smoke:
-        QTimer.singleShot(350, app.quit)
+        QTimer.singleShot(350, quit_app)
     result = app.exec()
     tray.hide()
+    server.close()
     lock.unlock()
     log.close()
     if temporary:

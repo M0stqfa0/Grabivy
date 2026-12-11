@@ -30,6 +30,7 @@ class Controller(QObject):
     jobs_changed = Signal()
     analysis_finished = Signal(object)
     notice = Signal(str)
+    media_tool_status = Signal(str)
     busy_changed = Signal(bool)
     settings_changed = Signal()
     completed = Signal(str)
@@ -50,7 +51,7 @@ class Controller(QObject):
             "theme": "light",
             "clipboard": False,
             "clipboard_auto": False,
-            "tray": False,
+            "tray": True,
             "notifications": True,
             "monthly_limit": 0,
         } | self.store.settings()
