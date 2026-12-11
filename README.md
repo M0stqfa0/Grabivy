@@ -5,9 +5,9 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/M0stqfa0/Pickup-Download-Manager/releases/latest/download/Pickup-Setup.exe">Download for Windows</a></strong>
+  <strong><a href="https://github.com/M0stqfa0/Pickup-Download-Manager/releases/latest/download/PDM-Setup.exe">Download for Windows</a></strong>
   &nbsp;·&nbsp;
-  <a href="https://github.com/M0stqfa0/Pickup-Download-Manager/releases/latest/download/Pickup-Portable.exe">Portable build</a>
+  <a href="https://github.com/M0stqfa0/Pickup-Download-Manager/releases/latest/download/PDM-Portable.exe">Portable build</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/M0stqfa0/Pickup-Download-Manager/releases">Release notes</a>
 </p>

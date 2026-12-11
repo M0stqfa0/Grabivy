@@ -13,12 +13,12 @@ AppVersion={#MyAppVersion}
 AppPublisher=Mostafa Yasser (M0stqfa)
 AppCopyright=Copyright (c) 2026 Mostafa Yasser (M0stqfa)
 VersionInfoCopyright=Copyright (c) 2026 Mostafa Yasser (M0stqfa)
-DefaultDirName={localappdata}\Programs\Grabivy
+DefaultDirName={localappdata}\Programs\Pickup
 DefaultGroupName=Pickup
 UsePreviousGroup=no
 DisableProgramGroupPage=yes
-OutputBaseFilename=Pickup-Setup
-UninstallDisplayIcon={app}\Grabivy.exe
+OutputBaseFilename=PDM-Setup
+UninstallDisplayIcon={app}\Pickup.exe
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -40,6 +40,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+Type: files; Name: "{app}\Grabivy.exe"
 Type: files; Name: "{app}\_internal\bin\ffmpeg.exe"
 Type: files; Name: "{app}\_internal\bin\ffprobe.exe"
 Type: files; Name: "{app}\_internal\bin\yt-dlp.exe"
@@ -61,8 +62,8 @@ Type: filesandordirs; Name: "{app}\_internal\numpy"
 Type: filesandordirs; Name: "{app}\_internal\numpy.libs"
 
 [Icons]
-Name: "{group}\Pickup"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Pickup"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Pickup"; Filename: "{app}\Pickup.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Pickup"; Filename: "{app}\Pickup.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Grabivy.exe"; Description: "Launch Pickup"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Pickup.exe"; Description: "Launch Pickup"; Flags: nowait postinstall skipifsilent

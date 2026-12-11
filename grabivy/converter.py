@@ -143,7 +143,7 @@ class ConverterPage(QWidget):
             self.status.setText("That filename already exists. Choose a new filename.")
             return
         self.destination = destination
-        self.temporary = destination.with_name(f".grabivy-{uuid4().hex}{suffix}")
+        self.temporary = destination.with_name(f".pickup-{uuid4().hex}{suffix}")
         self._stderr = b""
         self._cancelled = False
         self._published = None

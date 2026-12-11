@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grabivy"
-version = "0.5.1"
+version = "0.5.2"
 description = "Pickup Download Manager for Windows, with direct files, media, playlists, and BitTorrent."
 authors = [{ name = "Mostafa Yasser (M0stqfa)" }]
 readme = "README.md"

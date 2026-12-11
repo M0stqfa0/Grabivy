@@ -24,7 +24,7 @@ $release = Join-Path $project 'release'
 $icon = Join-Path $project 'grabivy\assets\grabivy.ico'
 $assets = Join-Path $project 'grabivy\assets'
 $runtimeNotices = Join-Path $project 'installer\Third-Party-Notices.txt'
-$appName = if ($SingleFile) { 'Pickup-Portable' } else { 'Grabivy' }
+$appName = if ($SingleFile) { 'PDM-Portable' } else { 'Pickup' }
 $bundleMode = if ($SingleFile) { '--onefile' } else { '--onedir' }
 $pyInstallerArgs = @(
     '-m', 'PyInstaller', '--noconfirm', '--noupx', '--windowed', $bundleMode,
@@ -61,7 +61,7 @@ VSVersionInfo(
 "@ | Set-Content -LiteralPath $versionFile -Encoding utf8
     $pyInstallerArgs += @('--version-file', $versionFile)
     if ($SingleFile) {
-        $portableMarker = Join-Path $buildDir 'grabivy-portable-build'
+        $portableMarker = Join-Path $buildDir 'pdm-portable-build'
         Set-Content -LiteralPath $portableMarker -Value 'portable' -Encoding ascii
         $pyInstallerArgs += @('--add-data', "${portableMarker}:.")
     }
@@ -96,8 +96,8 @@ if (-not $InnoCompiler) {
 if (-not $InnoCompiler) { throw 'ISCC.exe was unavailable. Install Inno Setup 6 or supply -InnoCompiler.' }
 
 New-Item -ItemType Directory -Force -Path $release | Out-Null
-$bundle = Join-Path $output 'Grabivy'
-if (-not (Test-Path -LiteralPath (Join-Path $bundle 'Grabivy.exe') -PathType Leaf)) {
+$bundle = Join-Path $output 'Pickup'
+if (-not (Test-Path -LiteralPath (Join-Path $bundle 'Pickup.exe') -PathType Leaf)) {
     throw 'No standalone Pickup bundle was found. Run the full build first.'
 }
 $compilerArgs = @("/O$release", "/DMyAppVersion=$version", "/DBundleDir=$bundle")

@@ -202,7 +202,7 @@ def test_download_from_local_peer(app, tmp_path, monkeypatch):
             for parts, data in files.items():
                 assert Path(job.output).joinpath(*(part.decode() for part in parts)).read_bytes() == data
             assert controller.enqueue(magnet, [item], {("bittorrent", item.media_id): item.formats[0]}) == 0
-            assert not (destination / ".grabivy").exists()
+            assert not (destination / ".pickup").exists()
         finally:
             controller.shutdown()
             seeder.terminate()

@@ -123,7 +123,7 @@ class MediaTools:
             raise MediaToolError("Media tool setup cancelled.")
 
     def _fetch(self, name: str, package: ToolPackage, payload: Path, cancel: Event) -> None:
-        request = Request(package.url, headers={"User-Agent": "Grabivy", "Accept-Encoding": "identity"})
+        request = Request(package.url, headers={"User-Agent": "Pickup", "Accept-Encoding": "identity"})
         digest = sha256()
         with urlopen(request, timeout=12) as response, payload.open("wb") as output:
             if response.url.split(":", 1)[0] != "https":

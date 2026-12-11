@@ -24,22 +24,36 @@ def main() -> int:
 
     app = QApplication([sys.argv[0]])
     app.setStyle("Fusion")
-    # Qt uses this ID for AppLocalDataLocation. Existing releases share this profile.
-    app.setApplicationName("Grabivy")
+    app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_DISPLAY_NAME)
     app.setApplicationVersion(__version__)
 
     smoke = "--smoke-test" in sys.argv
-    temporary = TemporaryDirectory(prefix="grabivy-smoke-") if smoke else None
+    temporary = TemporaryDirectory(prefix="pickup-smoke-") if smoke else None
     app_data = Path(
         temporary.name if temporary else QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.AppLocalDataLocation
         )
     )
+    if not smoke and not app_data.exists():
+        legacy = app_data.with_name("Grabivy")
+        if (legacy / "grabivy.sqlite3").is_file():
+            legacy_lock = QLockFile(str(legacy / "instance.lock"))
+            legacy_lock.setStaleLockTime(0)
+            if not legacy_lock.tryLock(0):
+                QMessageBox.information(None, APP_NAME, "Quit the older copy of Pickup from the system tray, then reopen Pickup.")
+                return 1
+            legacy_lock.unlock()
+            try:
+                legacy.rename(app_data)
+            except OSError:
+                if not app_data.is_dir() or legacy.exists():
+                    QMessageBox.warning(None, APP_NAME, "Pickup couldn’t move your existing profile. Close the older app and try again.")
+                    return 1
     app_data.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(app_data / "instance.lock"))
     lock.setStaleLockTime(0)
-    socket_name = "grabivy-" + sha256(str(app_data).casefold().encode()).hexdigest()[:24]
+    socket_name = "pickup-" + sha256(str(app_data).casefold().encode()).hexdigest()[:24]
     if not lock.tryLock(0):
         client = QLocalSocket()
         client.connectToServer(socket_name)
@@ -47,15 +61,18 @@ def main() -> int:
             return 0
         QMessageBox.information(None, APP_NAME, f"{APP_NAME} is already running.")
         return 1
-    log = RotatingFileHandler(app_data / "grabivy.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+    log = RotatingFileHandler(app_data / "pickup.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[log], format="%(asctime)s %(levelname)s %(message)s")
 
     downloads = (
         app_data / "downloads" if temporary else Path(
             QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
-        ) / "Grabivy"
+        ) / APP_NAME
     )
-    controller = Controller(app_data / "grabivy.sqlite3", downloads)
+    database = app_data / "grabivy.sqlite3"
+    if not database.exists():
+        database = app_data / "pickup.sqlite3"
+    controller = Controller(database, downloads)
     portable = getattr(sys, "frozen", False) and Path(__file__).with_name(PORTABLE_BUILD_MARKER).is_file()
     if getattr(sys, "frozen", False):
         configure_media_tools(MediaTools(app_data / "media-tools", controller.media_tool_status.emit))

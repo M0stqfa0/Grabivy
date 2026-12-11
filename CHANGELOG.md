@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+- Fresh installations use the Pickup folder, and new downloads default to Downloads/Pickup. Existing settings and download history carry over.
+- Windows downloads are named `PDM-Setup.exe` and `PDM-Portable.exe`. The updater supports the new names and earlier release names.
+
 ## 0.5.1
 
 - The Downloads screen now calls out YouTube videos and full playlists. Use **Video & playlists** to jump to the link field.

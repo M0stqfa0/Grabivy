@@ -4,7 +4,7 @@ import re
 
 REPOSITORY = "M0stqfa0/Pickup-Download-Manager"
 LATEST_RELEASE_API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
-PORTABLE_BUILD_MARKER = "grabivy-portable-build"
+PORTABLE_BUILD_MARKER = "pdm-portable-build"
 _STABLE_VERSION = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}")
 
 
@@ -28,7 +28,7 @@ def available_update(
         return None
 
     kind = "Portable" if portable else "Setup"
-    for brand in ("Pickup", "Grabivy"):
+    for brand in ("PDM", "Pickup", "Grabivy"):
         name = f"{brand}-{kind}.exe"
         url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
         if any(

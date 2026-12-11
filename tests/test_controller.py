@@ -246,7 +246,7 @@ def test_pause_and_restart_preserve_job(app, media, tmp_path, monkeypatch):
     try:
         controller.enqueue(analysis, [item], {media_identity(item): choice})
         job = controller.jobs()[0]
-        wait_for(app, lambda: (destination / ".grabivy" / job.id / "unfinished.part").exists())
+        wait_for(app, lambda: (destination / ".pickup" / job.id / "unfinished.part").exists())
         controller.pause(job.id)
         wait_for(app, lambda: controller.statistics()["active"] == 0)
         assert job.status == "paused"
@@ -259,7 +259,7 @@ def test_pause_and_restart_preserve_job(app, media, tmp_path, monkeypatch):
         assert replacement.jobs()[0].status == "paused"
         replacement.resume(job.id)
         wait_for(app, lambda: replacement.jobs()[0].status == "completed")
-        assert not (destination / ".grabivy" / job.id).exists()
+        assert not (destination / ".pickup" / job.id).exists()
     finally:
         replacement.shutdown()
 
@@ -341,7 +341,7 @@ def test_reserved_staging_path_preserves_existing_user_file(app, media, tmp_path
     analysis, item, choice = media
     destination = tmp_path / "downloads"
     destination.mkdir()
-    existing = destination / ".grabivy"
+    existing = destination / ".pickup"
     existing.write_bytes(b"user file")
     controller = Controller(tmp_path / "queue.db", destination)
     try:
@@ -415,7 +415,7 @@ def test_theme_switch_preserves_unsaved_settings_and_persists(app, tmp_path):
 
 
 @pytest.mark.parametrize("portable,kind", [(False, "Setup"), (True, "Portable")])
-@pytest.mark.parametrize("brand", ["Pickup", "Grabivy"])
+@pytest.mark.parametrize("brand", ["PDM", "Pickup", "Grabivy"])
 def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypatch, portable, kind, brand):
     from grabivy import ui
 

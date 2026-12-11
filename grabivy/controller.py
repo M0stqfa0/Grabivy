@@ -412,7 +412,10 @@ class Controller(QObject):
 
     @staticmethod
     def _staging(job: Job) -> Path:
-        return Path(job.destination) / ".grabivy" / job.id
+        destination = Path(job.destination)
+        legacy = destination / ".grabivy" / job.id
+        current = destination / ".pickup" / job.id
+        return legacy if not current.exists() and legacy.exists() else current
 
     @staticmethod
     def _same_file(first: Path, second: Path) -> bool:
@@ -651,7 +654,7 @@ def safe_name(value: str) -> str:
 
 
 def checked_staging(staging: Path, destination_root: str = "") -> Path:
-    if not re.fullmatch(r"[a-zA-Z0-9_-]+", staging.name) or staging.parent.name != ".grabivy":
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", staging.name) or staging.parent.name not in {".pickup", ".grabivy"}:
         raise OSError("Invalid download workspace.")
     target = staging.parent.parent
     chosen = Path(destination_root) if destination_root else target
@@ -663,7 +666,7 @@ def checked_staging(staging: Path, destination_root: str = "") -> Path:
         protected = [destination]
     else:
         raise OSError("The download destination is outside the selected folder.")
-    root = destination / ".grabivy"
+    root = destination / staging.parent.name
     job_folder = root / staging.name
     for folder in (*protected, root, job_folder):
         try:

@@ -30,7 +30,7 @@ Use a clean Windows test machine when available. Treat a failed test or an older
 ```powershell
 $tag = 'v0.1.0' # Replace with the version being released.
 $commit = git rev-parse HEAD
-$assets = @('release/Pickup-Setup.exe', 'dist/Pickup-Portable.exe')
+$assets = @('release/PDM-Setup.exe', 'dist/PDM-Portable.exe')
 Get-FileHash -LiteralPath $assets -Algorithm SHA256 |
     ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) } |
     Set-Content -Encoding ascii release/SHA256SUMS.txt
@@ -44,6 +44,6 @@ gh release view $tag --json assets,isDraft,url
 
 For the release notes, you can pass a file containing only the current changelog entry.
 
-Keep stable tags in the `vMAJOR.MINOR.PATCH` format and use both Pickup asset names. **Check for updates** selects the matching asset from the published stable release.
+Keep stable tags in the `vMAJOR.MINOR.PATCH` format and use both PDM asset names. **Check for updates** selects the matching asset from the published stable release.
 
 5. Confirm that the draft shows both executables and the checksum file, then publish it with `gh release edit $tag --draft=false`. Keep previous release tags and assets intact so users can download older versions.
