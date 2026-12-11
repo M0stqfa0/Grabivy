@@ -11,6 +11,7 @@ from grabivy import engines, media_tools
 
 class Response(BytesIO):
     url = "https://downloads.example.test/tool"
+    length = None
 
 
 def test_media_install_is_atomic_and_shared_between_jobs(tmp_path, monkeypatch):
@@ -22,18 +23,29 @@ def test_media_install_is_atomic_and_shared_between_jobs(tmp_path, monkeypatch):
         "test", Response.url, sha256(payload).hexdigest(), "deno.exe", "zip", ("deno.exe",),
     ))
     requests = []
+    progress = []
 
     def fetch(request, *, timeout):
         requests.append(request.full_url)
-        return Response(payload)
+        response = Response(payload)
+        response.length = len(payload)
+        return response
 
     monkeypatch.setattr(media_tools, "urlopen", fetch)
-    cache = media_tools.MediaTools(tmp_path)
+    cache = media_tools.MediaTools(tmp_path, lambda *update: progress.append(update))
     with ThreadPoolExecutor(max_workers=2) as pool:
         paths = list(pool.map(lambda _: cache.ensure("deno", Event()), range(2)))
     assert paths[0] == paths[1] == cache.ensure("deno", Event())
     assert requests == [Response.url]
     assert (next(tmp_path.iterdir()) / "deno.exe").read_bytes() == b"tool"
+    assert progress == [
+        ("deno", "Downloading", -1),
+        ("deno", "Downloading", 0),
+        ("deno", "Downloading", 100),
+        ("deno", "Verifying", -1),
+        ("deno", "Installing", -1),
+        ("deno", "", -1),
+    ]
 
 
 def test_invalid_download_is_rejected_without_poisoning_retry(tmp_path, monkeypatch):
@@ -43,9 +55,11 @@ def test_invalid_download_is_rejected_without_poisoning_retry(tmp_path, monkeypa
     ))
     responses = iter((b"invalid content", payload))
     monkeypatch.setattr(media_tools, "urlopen", lambda *args, **kwargs: Response(next(responses)))
-    cache = media_tools.MediaTools(tmp_path)
+    progress = []
+    cache = media_tools.MediaTools(tmp_path, lambda *update: progress.append(update))
     with pytest.raises(media_tools.MediaToolError, match="SHA-256"):
         cache.ensure("yt-dlp", Event())
+    assert progress == [("yt-dlp", "Downloading", -1), ("yt-dlp", "Verifying", -1), ("yt-dlp", "", -1)]
     assert not list(tmp_path.iterdir())
     cancelled = Event()
     cancelled.set()

@@ -14,9 +14,9 @@ Pickup closes to the Windows notification area by default. Open it from the tray
 
 ## Media and playlists
 
-Open **Media grabber** to review the link, choose a quality or audio format, and select individual items from supported playlists or galleries. Pickup uses yt-dlp and gallery-dl for media pages. Available formats depend on the site, the link, and extractor support.
+Paste a YouTube video or playlist link into **Downloads**, or use **Video & playlists** to jump to the same link field. Choose a quality or audio format, then select the full playlist or just the items you want. Pickup uses yt-dlp and gallery-dl for media pages. Available formats depend on the site, the link, and extractor support.
 
-Transfer size, final file size, and peak disk use are estimates based on available metadata. Processing may require space for temporary files as well as the final output. Pickup downloads and verifies the necessary media tools on first use and caches them per Windows user.
+Transfer size, final file size, and peak disk use are estimates based on available metadata. Processing may require space for temporary files as well as the final output. Pickup shows setup progress at the bottom of the window while it downloads, verifies, and installs media tools on first use. It caches the tools per Windows user.
 
 ## Torrents
 

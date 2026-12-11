@@ -85,6 +85,7 @@ STATUS_LABELS = {
     "failed": "Needs attention",
 }
 TERMINAL = {"cancelled", "completed", "failed"}
+VIDEO_PLAYLISTS = "Video & playlists"
 QUEUE_FILTERS = {
     "Active": {"downloading", "processing"},
     "Queued": {"queued"},
@@ -301,6 +302,7 @@ class MainWindow(QMainWindow):
         self._thumbnail_reply = None
         self._network = QNetworkAccessManager(self)
         self._analysis_in_progress = False
+        self._tool_setup: dict[str, tuple[str, int]] = {}
         self._clipboard_seen = ""
         self._last_output: Path | None = None
         self._current_page = "Downloads"
@@ -333,6 +335,18 @@ class MainWindow(QMainWindow):
         footer_layout.setContentsMargins(16, 6, 16, 6)
         self.clipboard_status = _label("", "small")
         self.tray_status = _label("", "small")
+        self.tool_setup_row = QWidget()
+        setup_layout = QHBoxLayout(self.tool_setup_row)
+        setup_layout.setContentsMargins(0, 0, 0, 0)
+        self.tool_setup_label = _label("", "small", wrap=True)
+        self.tool_setup_progress = QProgressBar()
+        self.tool_setup_progress.setAccessibleName("First-time tool setup progress")
+        self.tool_setup_progress.setFixedSize(120, 8)
+        self.tool_setup_progress.setTextVisible(False)
+        setup_layout.addWidget(self.tool_setup_label, 1)
+        setup_layout.addWidget(self.tool_setup_progress)
+        footer_layout.addWidget(self.tool_setup_row)
+        self.tool_setup_row.hide()
         footer_layout.addLayout(_row(self.sidebar_status, None, self.clipboard_status, self.tray_status))
         root.addWidget(footer)
 
@@ -354,7 +368,7 @@ class MainWindow(QMainWindow):
         navigation["Downloads"].setChecked(True)
         for name in QUEUE_FILTERS:
             navigation[name].clicked.connect(lambda checked=False, target=name: self._show_queue(target))
-        navigation["Media grabber"].clicked.connect(self._focus_media)
+        navigation[VIDEO_PLAYLISTS].clicked.connect(self._focus_media)
 
         controller.jobs_changed.connect(self._refresh_jobs)
         controller.analysis_finished.connect(self._analysis_ready)
@@ -405,14 +419,17 @@ class MainWindow(QMainWindow):
         layout.addSpacing(15)
         navigation = {}
         group = QButtonGroup(panel)
-        for name in ("Downloads", *QUEUE_FILTERS, "History", "Media grabber", "Converter", "Statistics", "Settings"):
-            if name in {"Downloads", "Media grabber"}:
-                if name == "Media grabber":
+        for name in ("Downloads", *QUEUE_FILTERS, "History", VIDEO_PLAYLISTS, "Converter", "Statistics", "Settings"):
+            if name in {"Downloads", VIDEO_PLAYLISTS}:
+                if name == VIDEO_PLAYLISTS:
                     layout.addSpacing(13)
                 layout.addWidget(_label("Downloads" if name == "Downloads" else "Tools", "navHeading"))
             if name == "Settings":
                 layout.addStretch()
             button = _button("All downloads" if name == "Downloads" else name)
+            if name == VIDEO_PLAYLISTS:
+                button.setText(name.replace("&", "&&"))
+                button.setAccessibleName(name)
             button.setObjectName("navItem")
             button.setCheckable(True)
             button.setIconSize(QSize(18, 18))
@@ -464,10 +481,11 @@ class MainWindow(QMainWindow):
         self.capture_layout = entry_layout
         entry_layout.setContentsMargins(12, 11, 12, 11)
         entry_layout.setSpacing(7)
+        entry_layout.addWidget(_label("Download files, YouTube videos, and full playlists", "sectionTitle", wrap=True))
         self.url_input = QLineEdit()
         self.url_input.setObjectName("urlInput")
         self.url_input.setAccessibleName("Download URL")
-        self.url_input.setPlaceholderText("Paste a download or magnet link")
+        self.url_input.setPlaceholderText("Paste a file, video, playlist, or magnet link")
         self.url_input.setClearButtonEnabled(True)
         self.url_input.setMinimumWidth(100)
         self.url_input.setMaxLength(1_000_000)
@@ -934,9 +952,9 @@ class MainWindow(QMainWindow):
 
     def _focus_media(self) -> None:
         self._focus_url()
-        self.navigation["Media grabber"].setChecked(True)
+        self.navigation[VIDEO_PLAYLISTS].setChecked(True)
         if not self._analysis_in_progress and self.analysis is None:
-            self._feedback(self.input_feedback, "Paste a media or playlist URL, then select Add link.")
+            self._feedback(self.input_feedback, "Paste a video or playlist link, then select Add link.")
 
     def _show_queue(self, name: str) -> None:
         self._show_page("Downloads", queue_filter=name)
@@ -972,11 +990,23 @@ class MainWindow(QMainWindow):
             self.capture_footer.show()
             self._feedback(self.input_feedback, message, "warning")
 
-    def _show_media_setup(self, message: str) -> None:
-        if self._analysis_in_progress:
-            self._feedback(self.input_feedback, message)
+    def _show_media_setup(self, name: str, phase: str, percent: int) -> None:
+        if phase:
+            self._tool_setup[name] = (phase, percent)
         else:
-            self.statusBar().showMessage(message, 15_000)
+            self._tool_setup.pop(name, None)
+        if not self._tool_setup:
+            self.tool_setup_row.hide()
+            return
+
+        tool, (phase, percent) = next(iter(self._tool_setup.items()))
+        feature = "torrent" if tool == "aria2c" else "media"
+        progress = f" · {percent}%" if percent >= 0 else "…"
+        self.tool_setup_label.setText(f"First-time {feature} setup · {phase} {tool}{progress}")
+        self.tool_setup_progress.setRange(0, 100 if percent >= 0 else 0)
+        if percent >= 0:
+            self.tool_setup_progress.setValue(percent)
+        self.tool_setup_row.show()
 
     def _set_busy(self, busy: bool) -> None:
         self._analysis_in_progress = busy

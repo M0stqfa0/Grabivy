@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- The Downloads screen now calls out YouTube videos and full playlists. Use **Video & playlists** to jump to the link field.
+- On first use, Pickup shows which media tool it is downloading, verifying, or installing. A percentage appears when the download size is known.
+- **Check for updates** recognizes both Pickup and Grabivy filenames. The Windows downloads are named `Pickup-Setup.exe` and `Pickup-Portable.exe`.
+
 ## 0.5.0
 
 - Download BitTorrent v1 from magnet links, local `.torrent` files, and torrent URLs. Open or drop torrent files in Downloads, then review the destination and queue the transfer.

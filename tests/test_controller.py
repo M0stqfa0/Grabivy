@@ -58,6 +58,40 @@ def deliver(item, choice, staging, progress, event, *, rate_limit=0):
     return output
 
 
+def test_first_use_tool_progress_stays_visible_across_pages(app, tmp_path):
+    from grabivy.ui import MainWindow
+
+    controller = Controller(tmp_path / "queue.db", tmp_path / "downloads")
+    window = MainWindow(controller)
+    try:
+        window.url_input.setText("https://www.youtube.com/playlist?list=example")
+        window.navigation["Video & playlists"].click()
+        assert window.url_input.selectedText() == window.url_input.text()
+        worker = Thread(target=controller.media_tool_status.emit, args=("yt-dlp", "Downloading", 50))
+        worker.start()
+        worker.join()
+        assert window.tool_setup_row.isHidden()
+        wait_for(app, lambda: not window.tool_setup_row.isHidden())
+        assert not window.tool_setup_row.isHidden()
+        assert window.tool_setup_progress.value() == 50
+        assert "Downloading yt-dlp · 50%" in window.tool_setup_label.text()
+
+        window.navigation["Converter"].click()
+        controller.media_tool_status.emit("ffmpeg", "Downloading", -1)
+        controller.media_tool_status.emit("yt-dlp", "", -1)
+        assert not window.tool_setup_row.isHidden()
+        assert "Downloading ffmpeg" in window.tool_setup_label.text()
+        assert window.tool_setup_progress.maximum() == 0
+
+        controller.media_tool_status.emit("ffmpeg", "Installing", -1)
+        assert "Installing ffmpeg" in window.tool_setup_label.text()
+        controller.media_tool_status.emit("ffmpeg", "", -1)
+        assert window.tool_setup_row.isHidden()
+    finally:
+        window.close()
+        controller.shutdown()
+
+
 def test_queue_filters_and_bulk_controls_preserve_job_order(app, tmp_path, monkeypatch):
     from grabivy.ui import MainWindow
 

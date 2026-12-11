@@ -80,18 +80,19 @@ class MediaTools:
         lock = self._locks[name]
         while not lock.acquire(timeout=0.1):
             self._check_cancel(cancel)
+        setting_up = False
         try:
             self._check_cancel(cancel)
             if folder.exists() and all((folder / file).is_file() for file in required):
                 return str(folder / package.executable)
-            if self.status:
-                feature = "torrent downloads" if name == "aria2c" else "media support"
-                self.status(f"Downloading {name} for {feature}. This is only needed once.")
+            setting_up = True
+            self._report(name, "Downloading")
             self.root.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(prefix=f".{name}-", dir=self.root) as workspace:
                 scratch = Path(workspace)
                 payload = scratch / "download"
-                self._fetch(package, payload, cancel)
+                self._fetch(name, package, payload, cancel)
+                self._report(name, "Installing")
                 ready = scratch / "ready"
                 ready.mkdir()
                 self._unpack(package, payload, ready, cancel)
@@ -106,23 +107,43 @@ class MediaTools:
         except (OSError, ValueError, KeyError, HTTPException, BadZipFile, subprocess.SubprocessError) as error:
             raise MediaToolError(f"Could not set up {name}. Check your connection and disk space, then retry.") from error
         finally:
-            lock.release()
+            try:
+                if setting_up:
+                    self._report(name, "")
+            finally:
+                lock.release()
+
+    def _report(self, name: str, phase: str, percent: int = -1) -> None:
+        if self.status:
+            self.status(name, phase, percent)
 
     @staticmethod
     def _check_cancel(cancel: Event) -> None:
         if cancel.is_set():
             raise MediaToolError("Media tool setup cancelled.")
 
-    def _fetch(self, package: ToolPackage, payload: Path, cancel: Event) -> None:
+    def _fetch(self, name: str, package: ToolPackage, payload: Path, cancel: Event) -> None:
         request = Request(package.url, headers={"User-Agent": "Grabivy", "Accept-Encoding": "identity"})
         digest = sha256()
         with urlopen(request, timeout=12) as response, payload.open("wb") as output:
             if response.url.split(":", 1)[0] != "https":
                 raise MediaToolError("Media tools require an HTTPS download.")
+            total = response.length
+            received = 0
+            percent = 0
+            if total:
+                self._report(name, "Downloading", percent)
             while chunk := response.read1(128 * 1024):
                 self._check_cancel(cancel)
                 digest.update(chunk)
                 output.write(chunk)
+                if total:
+                    received += len(chunk)
+                    current = min(100, received * 100 // total)
+                    if current != percent:
+                        percent = current
+                        self._report(name, "Downloading", percent)
+        self._report(name, "Verifying")
         if digest.hexdigest() != package.digest:
             raise MediaToolError("Media tool update failed its SHA-256 check. Retry to download a new copy.")
 

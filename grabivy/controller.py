@@ -30,7 +30,7 @@ class Controller(QObject):
     jobs_changed = Signal()
     analysis_finished = Signal(object)
     notice = Signal(str)
-    media_tool_status = Signal(str)
+    media_tool_status = Signal(str, str, int)
     busy_changed = Signal(bool)
     settings_changed = Signal()
     completed = Signal(str)
