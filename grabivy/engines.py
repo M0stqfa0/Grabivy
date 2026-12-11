@@ -26,6 +26,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .media_tools import MediaToolError, MediaTools
 from .models import Analysis, FormatChoice, MediaItem, Progress
 from .processes import own_process
 
@@ -60,6 +61,12 @@ _PATH_MARK = "GRABIVY_PATH:"
 _GALLERY_MARK = "GRABIVY_GALLERY:"
 _PART = ".download.part"
 _VALIDATOR = ".download.validator"
+_media_tools: MediaTools | None = None
+
+
+def configure_media_tools(tools: MediaTools) -> None:
+    global _media_tools
+    _media_tools = tools
 
 
 def is_media_filename(path: Path) -> bool:
@@ -85,6 +92,19 @@ def find_tool(name: str) -> str | None:
 def _check_cancel(cancel: Event) -> None:
     if cancel.is_set():
         raise DownloadCancelled()
+
+
+def require_tool(name: str, cancel: Event) -> str:
+    _check_cancel(cancel)
+    if tool := find_tool(name):
+        return tool
+    if _media_tools is None:
+        raise EngineError(f"{name} is unavailable. Install the media tools for source runs.")
+    try:
+        return _media_tools.ensure(name, cancel)
+    except MediaToolError as error:
+        _check_cancel(cancel)
+        raise EngineError(str(error)) from error
 
 
 def _validate_url(url: str) -> str:
@@ -324,33 +344,33 @@ def _direct_download(
         raise _http_error(error) from None
 
 
-def _yt_command() -> list[str]:
-    tool = find_tool("yt-dlp")
-    if tool:
+def _yt_command(cancel: Event, url: str, ffmpeg: str | None) -> list[str]:
+    if _media_tools is not None:
+        command = [require_tool("yt-dlp", cancel)]
+    elif tool := find_tool("yt-dlp"):
         command = [tool]
-    elif getattr(sys, "frozen", False):
-        command = [sys.executable, "--internal-yt-dlp"]
     else:
         command = [sys.executable, "-m", "yt_dlp"]
     command.extend((
         "--ignore-config", "--no-plugin-dirs", "--no-cache-dir", "--no-color",
         "--no-remote-components", "--socket-timeout", str(_TIMEOUT),
     ))
-    ffmpeg = find_tool("ffmpeg")
+    ffmpeg = ffmpeg or find_tool("ffmpeg")
     if ffmpeg:
         command.extend(("--ffmpeg-location", str(Path(ffmpeg).parent)))
     deno = find_tool("deno")
+    if not deno and _media_tools is not None and _is_youtube(urlsplit(url).hostname or ""):
+        deno = require_tool("deno", cancel)
     if deno:
         command.extend(("--js-runtimes", f"deno:{deno}"))
     return command
 
 
-def _gallery_command() -> list[str]:
-    tool = find_tool("gallery-dl")
-    if tool:
+def _gallery_command(cancel: Event) -> list[str]:
+    if _media_tools is not None:
+        command = [require_tool("gallery-dl", cancel)]
+    elif tool := find_tool("gallery-dl"):
         command = [tool]
-    elif getattr(sys, "frozen", False):
-        command = [sys.executable, "--internal-gallery-dl"]
     elif find_spec("gallery_dl"):
         command = [sys.executable, "-m", "gallery_dl"]
     else:
@@ -466,14 +486,15 @@ def _run_process(
 def _run_yt(
     args: list[str], cancel: Event, on_line: Callable[[str], None], *, cwd: Path | None = None,
 ) -> None:
-    _run_process([*_yt_command(), *args], cancel, on_line, cwd=cwd)
+    ffmpeg = require_tool("ffmpeg", cancel) if cwd is not None and _media_tools is not None else None
+    _run_process([*_yt_command(cancel, args[-1], ffmpeg), *args], cancel, on_line, cwd=cwd)
 
 
 def _run_gallery(
     args: list[str], cancel: Event, on_line: Callable[[str], None], *, cwd: Path | None = None,
     on_idle: Callable[[], None] | None = None,
 ) -> None:
-    _run_process([*_gallery_command(), *args], cancel, on_line, cwd=cwd, on_idle=on_idle)
+    _run_process([*_gallery_command(cancel), *args], cancel, on_line, cwd=cwd, on_idle=on_idle)
 
 
 def _duration(info: dict) -> float | None:
@@ -703,13 +724,17 @@ def _gallery_analysis(url: str, cancel: Event) -> Analysis:
     return Analysis(url, title, tuple(items), items[0].platform)
 
 
+def _is_youtube(host: str) -> bool:
+    return host in {"youtu.be", "youtube.com"} or host.endswith(".youtube.com")
+
+
 def analyze(url: str, cancel: Event) -> Analysis:
     """Inspect a direct file or resolve media and playlists from a page."""
     _check_cancel(cancel)
     url = _validate_url(url)
     parsed = urlsplit(url)
     host = parsed.hostname or ""
-    if host in {"youtu.be", "youtube.com"} or host.endswith(".youtube.com"):
+    if _is_youtube(host):
         return _yt_analysis(url, cancel)
     prefer_gallery = (
         (re.search(r"(?:^|\.)instagram\.com$", host) and parsed.path.startswith("/p/"))
@@ -759,8 +784,8 @@ def _yt_download(
     progress: Callable[[Progress], None], cancel: Event, rate_limit: int,
 ) -> Path:
     selected = _yt_selection(choice)
-    if choice.mode in {"convert", "merge"} and not find_tool("ffmpeg"):
-        raise EngineError("FFmpeg is required for this format. Repair the Grabivy installation.")
+    if _media_tools is None and choice.mode in {"convert", "merge"}:
+        require_tool("ffmpeg", cancel)
     output: Path | None = None
     last_progress = Progress()
     received: dict[str, int] = {}

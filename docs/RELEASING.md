@@ -7,7 +7,7 @@ Run these steps from the repository root on a Windows x64 build machine. Follow 
 3. Build and smoke-test both packages from that same commit. Use a clean Windows test machine when available.
 
 ```powershell
-.\scripts\prepare_windows_tools.ps1
+.\scripts\prepare_windows_tools.ps1 -CompilerOnly
 .\scripts\build_windows.ps1
 .\scripts\build_windows.ps1 -SingleFile
 ```
@@ -18,7 +18,8 @@ Run each stage before publishing.
 | --- | --- |
 | Direct files | Verify an extensionless file URL, pause/resume with an HTTP range, and fallback from HTML to media analysis. |
 | Clipboard and queue | Copy a batch containing a file and a media page with the Grabivy window hidden. Verify that the file completes once and appears in History. |
-| Windows packages | Run both packaged executables with `--smoke-test` to check the GUI and all five bundled media tools. Install, launch, and uninstall the setup package in a test location. Compare both asset sizes with the previous version. |
+| Media tools | With an empty cache, open a playlist and verify that the required tools install and verify their checksums. Confirm a second analysis uses the cache. Test cancellation and a failed integrity check. |
+| Tray and packages | Run both packages with `--smoke-test`. Verify close-to-tray, reopening from the shortcut, and explicit Quit. Install, launch, and uninstall the setup package in a test location, then compare sizes with the previous version. |
 
 Use a clean Windows test machine when available. Treat a failed test or an older output file as a failed build.
 

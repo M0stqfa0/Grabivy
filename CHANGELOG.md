@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- The Windows installer and portable app download verified media tools on first use. Direct downloads and clipboard capture work without media tools.
+- Closing the window keeps Grabivy in the notification area by default. Use the tray menu to reopen or quit, or reopen Grabivy from its shortcut.
+
 ## 0.2.0
 
 - Queue direct HTTP and HTTPS downloads for archives, documents, installers, media, and other files. Direct downloads use the existing pause, resume, retry, and history controls.

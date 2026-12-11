@@ -289,6 +289,7 @@ class MainWindow(QMainWindow):
         self._clipboard_seen = ""
         self._last_output: Path | None = None
         self._current_page = "Downloads"
+        self.close_to_tray = False
         self._active_theme = ""
         self._loaded_preferences: dict | None = None
         self.setWindowTitle("Grabivy")
@@ -328,6 +329,7 @@ class MainWindow(QMainWindow):
         controller.jobs_changed.connect(self._refresh_jobs)
         controller.analysis_finished.connect(self._analysis_ready)
         controller.notice.connect(self._notice)
+        controller.media_tool_status.connect(self._show_media_setup)
         controller.batch_analysis_finished.connect(self._set_batch_results)
         controller.completed.connect(self._show_completed)
         controller.busy_changed.connect(self._set_busy)
@@ -343,6 +345,13 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().dataChanged.connect(self._capture_clipboard)
         self._refresh_jobs()
         self.url_input.setFocus()
+
+    def closeEvent(self, event) -> None:
+        if self.close_to_tray:
+            self.hide()
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def _sidebar(self) -> tuple[QFrame, dict[str, QPushButton]]:
         panel = QFrame()
@@ -895,6 +904,12 @@ class MainWindow(QMainWindow):
         else:
             self.capture_footer.show()
             self._feedback(self.input_feedback, message, "warning")
+
+    def _show_media_setup(self, message: str) -> None:
+        if self._analysis_in_progress:
+            self._feedback(self.input_feedback, message)
+        else:
+            self.statusBar().showMessage(message, 15_000)
 
     def _set_busy(self, busy: bool) -> None:
         self._analysis_in_progress = busy

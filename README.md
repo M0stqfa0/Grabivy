@@ -14,6 +14,10 @@ Get the Windows installer or the portable executable from [GitHub Releases](http
 
 Enable **Automatically download direct file links copied to the clipboard** in **Settings** and save. When Grabivy is running, copied HTTP or HTTPS links that resolve to direct files enter the queue using the default destination. Enable **Keep downloads running in the system tray** to keep detection active when the window is closed. Use **Analyze** to review media pages and select playlist items.
 
+Grabivy closes to the Windows notification area by default. Open it again from the tray or its shortcut. Choose **Quit** from the tray menu to exit.
+
+The Windows app downloads the tools it needs for media analysis, playlists, galleries, or conversion on first use. Grabivy verifies those downloads and caches them per Windows user. Direct HTTP and HTTPS downloads and clipboard capture work before the media cache is set up.
+
 Use **Converter** for local video and audio files. **Statistics** shows tracked
 transfer usage and includes a manual storage calculator.
 
@@ -30,7 +34,7 @@ Size estimates use source metadata when available and may differ from the final 
 - Run `dist/Grabivy/Grabivy.exe` from the unpacked standalone folder, keeping `_internal` alongside it.
 - For a single executable, run `dist/Grabivy-Portable.exe`. It unpacks its runtime on launch and can take longer to start.
 
-The Windows packages target x64 Windows 10 version 1809 or later and Windows 11. They bundle the application runtime and media tooling. The app stores its queue, preferences, and history in the current Windows user’s application data directory. Downloads go to the selected destination.
+The Windows packages target x64 Windows 10 version 1809 or later and Windows 11. They bundle the application runtime. The app stores its queue, preferences, history, and media tools in the current Windows user’s application data directory. Downloads go to the selected destination.
 
 ## Project layout
 
@@ -48,25 +52,25 @@ Run these commands in PowerShell with 64-bit Python 3.11 or later.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e '.[dev,build]'
+.\.venv\Scripts\python.exe -m pip install -e '.[dev,build,media]'
 .\.venv\Scripts\python.exe -m grabivy
 ```
 
-For source runs, make FFmpeg and FFprobe available on `PATH` or in the project’s `bin` directory. The preparation script below sets up Deno and the download engine executables under `.build-tools/bin`, which Grabivy also searches during development. The Windows packages include these tools.
+For source runs, `scripts\prepare_windows_tools.ps1 -SkipCompiler` prepares the media executables under `.build-tools/bin`. Grabivy also searches the project’s `bin` directory and `PATH`.
 
 Run the tests with `.\.venv\Scripts\python.exe -m pytest` from the project directory.
 
 ## Build the Windows packages
 
-The build machine needs x64 Python and Windows `tar.exe` with 7z support. Use the environment from the source setup above. The preparation script verifies and downloads the versioned tools, including a shared FFmpeg and FFprobe build, into `.build-tools`. Both packages use the Python environment's yt-dlp and gallery-dl modules.
+The build machine needs x64 Python with the project’s `build` extra. Use the preparation script to install the local Inno Setup compiler.
 
 ```powershell
-.\scripts\prepare_windows_tools.ps1
+.\scripts\prepare_windows_tools.ps1 -CompilerOnly
 .\scripts\build_windows.ps1
 .\scripts\build_windows.ps1 -SingleFile
 ```
 
-`build_windows.ps1 -SkipInstaller` builds just the standalone folder. `build_windows.ps1 -InstallerOnly` packages an existing standalone folder. Use `-ToolsDirectory` to supply different runtime executables and `-InnoCompiler` to supply a different Inno Setup 6 compiler. Runtime notices and any extra license files under `.build-tools/licenses` are included with the application. The packages created by this script are unsigned.
+`build_windows.ps1 -SkipInstaller` builds just the standalone folder. `build_windows.ps1 -InstallerOnly` packages an existing standalone folder. Use `-InnoCompiler` to supply a different Inno Setup 6 compiler. The packages created by this script are unsigned.
 
 See the [changelog](CHANGELOG.md) for release history and the [release checklist](docs/RELEASING.md) for publishing updates.
 

@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
     [string]$Python,
-    [string]$ToolsDirectory,
     [string]$InnoCompiler,
     [switch]$SingleFile,
     [switch]$SkipInstaller,
@@ -11,7 +10,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 if (-not $Python) { $Python = Join-Path $project '.venv\Scripts\python.exe' }
-if (-not $ToolsDirectory) { $ToolsDirectory = Join-Path $project '.build-tools\bin' }
 $projectMetadata = Get-Content -LiteralPath (Join-Path $project 'pyproject.toml') -Raw
 $versionMatch = [regex]::Match($projectMetadata, '(?m)^version\s*=\s*"([^"]+)"')
 if (-not $versionMatch.Success) { throw 'Could not read the Grabivy version.' }
@@ -20,40 +18,23 @@ if ($InstallerOnly -and ($SingleFile -or $SkipInstaller)) {
     throw '-InstallerOnly must be used by itself.'
 }
 
-function Find-Tool([string]$Name) {
-    $candidate = Join-Path $ToolsDirectory $Name
-    if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-        $command = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue
-        if (-not $command) { throw "Required build tool $Name was unavailable in $ToolsDirectory or on PATH." }
-        $candidate = $command.Source
-    }
-    $file = Get-Item -LiteralPath $candidate
-    if ($file.LinkType -eq 'SymbolicLink') { return $file.Target }
-    return $file.FullName
-}
-
 $buildDir = Join-Path $project 'build'
 $output = Join-Path $project 'dist'
 $release = Join-Path $project 'release'
 $icon = Join-Path $project 'grabivy\assets\grabivy.ico'
 $assets = Join-Path $project 'grabivy\assets'
 $runtimeNotices = Join-Path $project 'installer\Third-Party-Notices.txt'
-$runtimeLicenses = Join-Path (Split-Path -Parent $ToolsDirectory) 'licenses'
 $appName = if ($SingleFile) { 'Grabivy-Portable' } else { 'Grabivy' }
 $bundleMode = if ($SingleFile) { '--onefile' } else { '--onedir' }
 $pyInstallerArgs = @(
     '-m', 'PyInstaller', '--noconfirm', '--noupx', '--windowed', $bundleMode,
     '--name', $appName, '--paths', $project, '--specpath', $buildDir,
     '--workpath', $buildDir, '--distpath', $output,
-    '--copy-metadata', 'gallery-dl', '--copy-metadata', 'yt-dlp',
-    '--copy-metadata', 'yt-dlp-ejs', '--copy-metadata', 'PySide6-Essentials',
-    '--collect-all', 'gallery_dl', '--collect-all', 'yt_dlp', '--collect-all', 'yt_dlp_ejs',
+    '--copy-metadata', 'PySide6-Essentials',
     '--exclude-module', 'numpy',
     '--add-data', "${runtimeNotices}:licenses"
 )
 if (-not $InstallerOnly) {
-    & $Python -c 'import gallery_dl, yt_dlp, yt_dlp_ejs'
-    if ($LASTEXITCODE -ne 0) { throw 'Install the project and build dependencies before packaging.' }
     $numericVersion = [regex]::Match($version, '^\d+\.\d+\.\d+').Value
     if (-not $numericVersion) { throw 'The Windows version resource needs major, minor, and patch numbers.' }
     $versionTuple = $numericVersion.Replace('.', ', ') + ', 0'
@@ -83,24 +64,6 @@ VSVersionInfo(
         $portableMarker = Join-Path $buildDir 'grabivy-portable-build'
         Set-Content -LiteralPath $portableMarker -Value 'portable' -Encoding ascii
         $pyInstallerArgs += @('--add-data', "${portableMarker}:.")
-    }
-    $deno = Find-Tool 'deno.exe'
-    $pyInstallerArgs += @('--add-data', "${deno}:bin")
-    # PyInstaller discovers shared FFmpeg DLLs at the runtime root. Put both
-    # executables there too so Windows finds the same copy when launched.
-    foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
-        $path = Find-Tool $tool
-        $pyInstallerArgs += @('--add-data', "${path}:.")
-    }
-    $ffmpegDirectory = Split-Path -Parent (Find-Tool 'ffmpeg.exe')
-    $ffmpegLibraries = Get-ChildItem -LiteralPath $ffmpegDirectory -Filter '*.dll' | Where-Object {
-        $_.Name -match '^(av(codec|device|filter|format|util)|postproc|swresample|swscale)-\d+\.dll$'
-    }
-    foreach ($library in $ffmpegLibraries) {
-        $pyInstallerArgs += @('--add-data', "$($library.FullName):.")
-    }
-    if (Test-Path -LiteralPath $runtimeLicenses -PathType Container) {
-        $pyInstallerArgs += @('--add-data', "${runtimeLicenses}:licenses")
     }
     if (Test-Path -LiteralPath $icon -PathType Leaf) {
         $pyInstallerArgs += @('--icon', $icon)

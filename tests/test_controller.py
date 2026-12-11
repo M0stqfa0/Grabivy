@@ -58,8 +58,14 @@ def deliver(item, choice, staging, progress, event, *, rate_limit=0):
     return output
 
 
-def test_clipboard_auto_downloads_direct_files_while_window_is_hidden(app, tmp_path):
+def test_clipboard_auto_downloads_direct_files_while_window_is_hidden(app, tmp_path, monkeypatch):
     from grabivy.ui import MainWindow
+
+    class NoMediaTools:
+        def ensure(self, name, cancel):
+            pytest.fail(f"Direct downloads unexpectedly requested {name}")
+
+    monkeypatch.setattr(engines, "_media_tools", NoMediaTools())
 
     source = tmp_path / "source"
     source.mkdir()
@@ -72,6 +78,11 @@ def test_clipboard_auto_downloads_direct_files_while_window_is_hidden(app, tmp_p
     clipboard = app.clipboard()
     previous = clipboard.text()
     window = MainWindow(controller)
+    assert controller.settings["tray"]
+    window.close_to_tray = True
+    window.show()
+    window.close()
+    assert not window.isVisible()
     root = f"http://127.0.0.1:{server.server_port}"
     link = f"{root}/page.html\n{root}/example.zip"
     try:
