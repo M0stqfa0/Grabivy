@@ -1,4 +1,4 @@
-"""Native desktop views for the Grabivy download workflow."""
+"""Native desktop views for Pickup."""
 
 from __future__ import annotations
 
@@ -61,15 +61,16 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
+    QSystemTrayIcon,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from . import __version__
+from . import APP_DISPLAY_NAME, APP_NAME, __version__
 from .converter import ConverterPage
-from .engines import is_media_filename, supported_pause
+from .engines import is_media_filename
 from .models import Analysis, FormatChoice, MediaItem, media_identity
 from .theme import PALETTES, app_icon, nav_icon, stylesheet
 from .updates import LATEST_RELEASE_API, available_update
@@ -84,8 +85,11 @@ STATUS_LABELS = {
     "failed": "Needs attention",
 }
 TERMINAL = {"cancelled", "completed", "failed"}
-
-
+QUEUE_FILTERS = {
+    "Active": {"downloading", "processing"},
+    "Queued": {"queued"},
+    "Paused": {"paused"},
+}
 
 def _label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
     widget = QLabel(text)
@@ -165,7 +169,8 @@ class ProgressDelegate(QStyledItemDelegate):
 
     def paint(self, painter, option, index) -> None:
         label = index.data()
-        if not label or not label.endswith("%"):
+        percent = index.data(Qt.ItemDataRole.UserRole)
+        if percent is None:
             super().paint(painter, option, index)
             return
         item = QStyleOptionViewItem(option)
@@ -174,32 +179,35 @@ class ProgressDelegate(QStyledItemDelegate):
         item.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, item, painter, item.widget)
         p = PALETTES[self.table.theme]
         area = item.rect.adjusted(9, 1, -9, -1)
-        track = QRectF(area.left(), area.center().y() - 2, max(1, area.width() - 39), 4)
+        track = QRectF(area.left(), area.bottom() - 8, max(1, area.width()), 4)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(p["track"]))
         painter.drawRoundedRect(track, 2, 2)
-        track.setWidth(track.width() * int(label[:-1]) / 100)
-        painter.setBrush(QColor(p["accent"]))
+        track.setWidth(track.width() * percent / 100)
+        painter.setBrush(QColor(p["muted"] if "Paused" in label else p["progress"]))
         painter.drawRoundedRect(track, 2, 2)
         painter.setPen(QColor(p["text"]))
-        painter.drawText(area, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, label)
+        painter.drawText(area.adjusted(0, 3, 0, -10), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
         painter.restore()
 
 
 class JobTable(QTableWidget):
     def __init__(self, *, history: bool = False) -> None:
-        super().__init__(0, 4)
+        super().__init__(0, 4 if history else 5)
         self.history = history
         self.theme = "light"
-        self.setItemDelegateForColumn(2, ProgressDelegate(self))
+        if not history:
+            self.setItemDelegateForColumn(1, ProgressDelegate(self))
         self.empty_label = _label("", "muted", True)
         self.empty_label.setParent(self.viewport())
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAccessibleName("Downloads")
-        self.setHorizontalHeaderLabels(["Media", "Status", "Progress", "Finished" if history else "Rate / ETA"])
+        self.setHorizontalHeaderLabels(
+            ["Name", "Status", "Progress", "Finished"] if history else ["Name", "Status", "Size", "Speed", "ETA"]
+        )
         self.verticalHeader().hide()
         self.verticalHeader().setDefaultSectionSize(44)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -209,8 +217,10 @@ class JobTable(QTableWidget):
         self.setAlternatingRowColors(True)
         self.setWordWrap(False)
         header = self.horizontalHeader()
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((1, 132), (2, 105), (3, 138)):
+        widths = (132, 105, 138) if history else (152, 88, 98, 66)
+        for column, width in enumerate(widths, start=1):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.setColumnWidth(column, width)
         self.setMinimumHeight(124)
@@ -251,20 +261,25 @@ class JobTable(QTableWidget):
                 progress = f"{min(100, max(0, job.downloaded / job.total * 100)):.0f}%"
             elif job.downloaded:
                 progress = _bytes(job.downloaded)
-            rate = "—"
-            if job.status == "downloading":
-                rate = f"{_bytes(job.speed)}/s" if job.speed else rate
-                if job.eta is not None:
-                    rate += f" · {_duration(job.eta)}"
-            if self.history and job.finished_at is not None:
-                rate = datetime.fromtimestamp(job.finished_at).strftime("%d %b, %H:%M")
-            values = (job.item.title, STATUS_LABELS.get(job.status, job.status), progress, rate)
+            status = STATUS_LABELS.get(job.status, job.status)
+            percent = int(progress[:-1]) if progress.endswith("%") else None
+            if self.history:
+                finished = datetime.fromtimestamp(job.finished_at).strftime("%d %b, %H:%M") if job.finished_at else "—"
+                values = (job.item.title, status, progress, finished)
+            else:
+                if progress != "—":
+                    status = f"{status} · {progress}"
+                speed = f"{_bytes(job.speed)}/s" if job.status == "downloading" and job.speed else "—"
+                eta = _duration(job.eta) if job.status == "downloading" and job.eta is not None else "—"
+                values = (job.item.title, status, _bytes(job.total), speed, eta)
             for column, value in enumerate(values):
                 cell = self.item(row, column)
                 if cell is None:
                     continue
                 if cell.text() != value:
                     cell.setText(value)
+                if not self.history and column == 1 and cell.data(Qt.ItemDataRole.UserRole) != percent:
+                    cell.setData(Qt.ItemDataRole.UserRole, percent)
                 details = job.error if column == 1 and job.error else value
                 if cell.toolTip() != details:
                     cell.setToolTip(details)
@@ -289,25 +304,37 @@ class MainWindow(QMainWindow):
         self._clipboard_seen = ""
         self._last_output: Path | None = None
         self._current_page = "Downloads"
+        self._queue_filter = "Downloads"
         self.close_to_tray = False
         self._active_theme = ""
         self._loaded_preferences: dict | None = None
-        self.setWindowTitle("Grabivy")
+        self.setWindowTitle(APP_DISPLAY_NAME)
         self.setWindowIcon(app_icon())
         self.setMinimumSize(860, 620)
-        self.resize(1130, 780)
+        self.resize(1170, 770)
         self.setAcceptDrops(True)
 
         body = QWidget()
         body.setObjectName("canvas")
-        root = QHBoxLayout(body)
+        root = QVBoxLayout(body)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
         self.setCentralWidget(body)
+        workspace = QWidget()
+        columns = QHBoxLayout(workspace)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(0)
+        root.addWidget(workspace, 1)
         self.sidebar, navigation = self._sidebar()
-        root.addWidget(self.sidebar)
+        columns.addWidget(self.sidebar)
         self.pages = QStackedWidget()
-        root.addWidget(self.pages, 1)
+        columns.addWidget(self.pages, 1)
+        footer, footer_layout = _box("workspaceFooter")
+        footer_layout.setContentsMargins(16, 6, 16, 6)
+        self.clipboard_status = _label("", "small")
+        self.tray_status = _label("", "small")
+        footer_layout.addLayout(_row(self.sidebar_status, None, self.clipboard_status, self.tray_status))
+        root.addWidget(footer)
 
         self.navigation = navigation
         converter = ConverterPage(self)
@@ -325,6 +352,9 @@ class MainWindow(QMainWindow):
             self.pages.addWidget(page)
             navigation[name].clicked.connect(lambda checked=False, target=name: self._show_page(target))
         navigation["Downloads"].setChecked(True)
+        for name in QUEUE_FILTERS:
+            navigation[name].clicked.connect(lambda checked=False, target=name: self._show_queue(target))
+        navigation["Media grabber"].clicked.connect(self._focus_media)
 
         controller.jobs_changed.connect(self._refresh_jobs)
         controller.analysis_finished.connect(self._analysis_ready)
@@ -356,32 +386,40 @@ class MainWindow(QMainWindow):
     def _sidebar(self) -> tuple[QFrame, dict[str, QPushButton]]:
         panel = QFrame()
         panel.setObjectName("sidebar")
-        panel.setFixedWidth(188)
+        panel.setFixedWidth(206)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(16, 26, 16, 19)
-        layout.setSpacing(5)
+        layout.setContentsMargins(14, 19, 14, 14)
+        layout.setSpacing(3)
         mark = _label()
-        mark.setPixmap(app_icon().pixmap(31, 31))
-        mark.setFixedSize(31, 31)
-        brand = _label("Grabivy", "brand")
-        brand_box = _row(mark, brand)
-        brand_box.setSpacing(8)
+        mark.setPixmap(app_icon().pixmap(36, 36))
+        mark.setFixedSize(36, 36)
+        brand_box = _row()
+        brand_box.setSpacing(9)
+        brand_box.addWidget(mark)
+        wordmark = QVBoxLayout()
+        wordmark.setSpacing(0)
+        wordmark.addWidget(_label(APP_NAME, "brand"))
+        wordmark.addWidget(_label("Download Manager", "brandSubtitle"))
+        brand_box.addLayout(wordmark, 1)
         layout.addLayout(brand_box)
-        layout.addSpacing(24)
+        layout.addSpacing(15)
         navigation = {}
         group = QButtonGroup(panel)
-        for name in ("Downloads", "History", "Converter", "Statistics", "Settings"):
-            button = _button(name)
+        for name in ("Downloads", *QUEUE_FILTERS, "History", "Media grabber", "Converter", "Statistics", "Settings"):
+            if name in {"Downloads", "Media grabber"}:
+                if name == "Media grabber":
+                    layout.addSpacing(13)
+                layout.addWidget(_label("Downloads" if name == "Downloads" else "Tools", "navHeading"))
+            if name == "Settings":
+                layout.addStretch()
+            button = _button("All downloads" if name == "Downloads" else name)
             button.setObjectName("navItem")
             button.setCheckable(True)
             button.setIconSize(QSize(18, 18))
             group.addButton(button)
             navigation[name] = button
             layout.addWidget(button)
-        layout.addStretch()
         self.sidebar_status = _label("No active downloads", "sidebarMeta")
-        self.sidebar_status.setWordWrap(True)
-        layout.addWidget(self.sidebar_status)
         layout.addSpacing(6)
         switch = QFrame()
         switch.setObjectName("themeSwitch")
@@ -413,50 +451,42 @@ class MainWindow(QMainWindow):
         content = QVBoxLayout(body)
         content.setContentsMargins(30, 24, 30, 24)
         content.setSpacing(15)
-        content.addWidget(_label(title, "title"))
+        if title:
+            content.addWidget(_label(title, "title"))
         if description:
             content.addWidget(_label(description, "muted", wrap=True))
         scroll.setWidget(body)
         return scroll, content
 
     def _downloads_page(self) -> QScrollArea:
-        page, content = self._page("Downloads", "")
+        page, content = self._page("", "")
         entry, entry_layout = _box("capture")
         self.capture_layout = entry_layout
-        entry_layout.setContentsMargins(20, 17, 20, 17)
-        entry_layout.setSpacing(12)
+        entry_layout.setContentsMargins(12, 11, 12, 11)
+        entry_layout.setSpacing(7)
         self.url_input = QLineEdit()
         self.url_input.setObjectName("urlInput")
         self.url_input.setAccessibleName("Download URL")
         self.url_input.setPlaceholderText("Paste or drop a link here")
         self.url_input.setClearButtonEnabled(True)
+        self.url_input.setMinimumWidth(100)
         self.url_input.setMaxLength(1_000_000)
         self.url_input.returnPressed.connect(self._submit_url)
-        self.capture_mark = _label("", "iconTile")
-        self.capture_mark.setFixedSize(40, 40)
-        self.capture_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        capture_title = _label("Add a link", "captureTitle")
-        capture_title.setBuddy(self.url_input)
         self.batch_button = _button("Add multiple")
         self.batch_button.setToolTip("Paste several URLs to review together")
         self.batch_button.clicked.connect(self._batch_dialog)
-        self.capture_heading = QWidget()
-        capture_heading = _row(self.capture_mark, capture_title, None, self.batch_button)
-        capture_heading.setContentsMargins(0, 0, 0, 0)
-        self.capture_heading.setLayout(capture_heading)
-        entry_layout.addWidget(self.capture_heading)
         self.paste_button = _button("Paste")
         self.paste_button.setAccessibleName("Paste download link from clipboard")
         self.paste_button.clicked.connect(self._paste_links)
-        self.analyze_button = _button("Analyze", primary=True)
-        self.analyze_button.setMinimumWidth(120)
+        self.analyze_button = _button("Add link", primary=True)
         self.analyze_button.clicked.connect(self._submit_url)
         input_row = _row()
         input_row.addWidget(self.url_input, 1)
         input_row.addWidget(self.paste_button)
+        input_row.addWidget(self.batch_button)
         input_row.addWidget(self.analyze_button)
         entry_layout.addLayout(input_row)
-        self.input_feedback = _label("Direct files, media pages, and playlists", "feedback", True)
+        self.input_feedback = _label("", "feedback", True)
         shortcut = _label("Ctrl+L to focus", "small")
         self.capture_footer = QWidget()
         capture_footer = _row()
@@ -468,9 +498,19 @@ class MainWindow(QMainWindow):
         content.addWidget(entry)
         content.addWidget(self._selection_panel())
 
-        queue_title = _label("Download queue", "sectionTitle")
-        self.queue_counts = _label("0 active · 0 queued", "pill")
-        content.addLayout(_row(queue_title, None, self.queue_counts))
+        self.queue_title = _label("Downloads", "sectionTitle")
+        self.pause_all = _button("Pause all")
+        self.pause_all.clicked.connect(self.controller.pause_all)
+        self.resume_all = _button("Resume all")
+        self.resume_all.clicked.connect(self.controller.resume_all)
+        self.queue_rate = self._rate_input()
+        self.queue_rate.setFixedWidth(147)
+        self.queue_rate.setAccessibleName("Speed limit for each new download")
+        self.queue_rate.setToolTip("Per-download limit for transfers that start or resume after this change.")
+        self.queue_rate.editingFinished.connect(self._save_queue_rate)
+        rate_label = _label("Speed limit", "small")
+        rate_label.setBuddy(self.queue_rate)
+        content.addLayout(_row(self.queue_title, None, self.pause_all, self.resume_all, rate_label, self.queue_rate))
         self.queue_table = JobTable()
         self.queue_table.setAccessibleName("Download queue")
         self.queue_table.setMinimumHeight(170)
@@ -483,28 +523,36 @@ class MainWindow(QMainWindow):
         empty_layout.setSpacing(7)
         empty_layout.addStretch(1)
         empty_layout.addWidget(self.queue_mark, 0, Qt.AlignmentFlag.AlignHCenter)
-        for text, style in (
-            ("No downloads queued", "emptyTitle"),
-            ("Analyze a link to choose a format and preview file sizes.", "muted"),
-        ):
-            message = _label(text, style, True)
+        self.queue_empty_title = _label("No downloads queued", "emptyTitle", True)
+        self.queue_empty_hint = _label("Add a link to preview formats and file sizes.", "muted", True)
+        for message in (self.queue_empty_title, self.queue_empty_hint):
             message.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty_layout.addWidget(message)
         empty_layout.addStretch(1)
         content.addWidget(self.queue_empty)
 
-        self.queue_details = _label("", "feedback", True)
-        self.queue_details.hide()
-        content.addWidget(self.queue_details)
         self.limit_notice = _label("", "feedback", True)
         self.limit_notice.hide()
         content.addWidget(self.limit_notice)
+        self.queue_selection, selection = _box("queueSelection")
+        selection.setContentsMargins(14, 11, 14, 11)
+        selection.setSpacing(5)
+        self.selected_title = _label("", "selectionTitle", True)
+        self.selected_status = _label("", "small")
+        self.selected_progress = QProgressBar()
+        self.selected_progress.setAccessibleName("Selected download progress")
+        self.selected_progress.setTextVisible(False)
+        self.selected_progress.setFixedHeight(4)
+        self.selected_source = _label("", "muted", True)
+        self.selected_destination = _label("", "muted", True)
+        self.queue_details = _label("", "feedback", True)
         self.queue_controls = self._job_actions(self.queue_table)
-        self.queue_toolbar = QWidget()
-        queue_actions = _row(*self.queue_controls.values(), None)
-        queue_actions.setContentsMargins(0, 0, 0, 0)
-        self.queue_toolbar.setLayout(queue_actions)
-        content.addWidget(self.queue_toolbar)
+        selection.addLayout(_row(self.selected_title, None, self.selected_status))
+        selection.addWidget(self.selected_progress)
+        for label in (self.selected_source, self.selected_destination, self.queue_details):
+            selection.addWidget(label)
+        selection.addLayout(_row(*self.queue_controls.values(), None))
+        content.addWidget(self.queue_selection)
 
         self.completed_strip, result_layout = _box()
         result_layout.setContentsMargins(12, 6, 9, 6)
@@ -635,10 +683,16 @@ class MainWindow(QMainWindow):
         self.history_search.setPlaceholderText("Search by title, status, or file name")
         self.history_search.setClearButtonEnabled(True)
         self.history_search.textChanged.connect(self._refresh_history)
+        self.history_filter = QComboBox()
+        self.history_filter.setAccessibleName("History status filter")
+        for label, status in (("All results", ""), ("Completed", "completed"), ("Failed", "failed"), ("Cancelled", "cancelled")):
+            self.history_filter.addItem(label, status)
+        self.history_filter.currentIndexChanged.connect(self._refresh_history)
         clear_history = _button("Clear history")
         clear_history.clicked.connect(self._clear_history)
         search = _row()
         search.addWidget(self.history_search, 1)
+        search.addWidget(self.history_filter)
         search.addWidget(clear_history)
         content.addLayout(search)
         self.history_table = JobTable(history=True)
@@ -653,7 +707,7 @@ class MainWindow(QMainWindow):
         return page
 
     def _statistics_page(self) -> QScrollArea:
-        page, content = self._page("Statistics", "Data transferred by Grabivy and space at your download destination.")
+        page, content = self._page("Statistics", "Transfer usage and free space at your download destination.")
         self.stat_labels = {}
         metrics, layout = _box()
         metrics_row = QHBoxLayout()
@@ -749,10 +803,7 @@ class MainWindow(QMainWindow):
         path_row.addWidget(pick)
         self.settings_concurrency = QSpinBox()
         self.settings_concurrency.setRange(1, 8)
-        self.settings_rate = QSpinBox()
-        self.settings_rate.setRange(0, 999_999)
-        self.settings_rate.setSuffix(" KB/s")
-        self.settings_rate.setSpecialValueText("Unlimited")
+        self.settings_rate = self._rate_input()
         self.settings_rate.setToolTip("Maximum download rate per job")
         form = QFormLayout()
         form.addRow("Destination", path_row)
@@ -763,7 +814,7 @@ class MainWindow(QMainWindow):
         self.settings_monthly.setDecimals(2)
         self.settings_monthly.setSuffix(" GB")
         self.settings_monthly.setSpecialValueText("Unlimited")
-        self.settings_monthly.setToolTip("Hold queued downloads once Grabivy reaches this monthly limit")
+        self.settings_monthly.setToolTip("Hold queued downloads when the monthly limit is reached")
         form.addRow("Monthly data limit", self.settings_monthly)
         layout.addLayout(form)
         content.addWidget(downloads)
@@ -777,7 +828,7 @@ class MainWindow(QMainWindow):
         self.settings_clipboard = QCheckBox("Offer links copied to the clipboard")
         self.settings_clipboard_auto = QCheckBox("Automatically download direct file links copied to the clipboard")
         self.settings_clipboard_auto.setToolTip(
-            "Check copied HTTP or HTTPS links while Grabivy runs, including in the system tray. "
+            "Check copied HTTP or HTTPS links while Pickup runs, including in the system tray. "
             "Detected files go to your default download folder."
         )
         self.settings_tray = QCheckBox("Keep downloads running in the system tray")
@@ -828,7 +879,7 @@ class MainWindow(QMainWindow):
 
         request = QNetworkRequest(QUrl(LATEST_RELEASE_API))
         request.setRawHeader(b"Accept", b"application/vnd.github+json")
-        request.setRawHeader(b"User-Agent", f"Grabivy/{__version__}".encode("ascii"))
+        request.setRawHeader(b"User-Agent", f"{APP_NAME}/{__version__}".encode("ascii"))
         request.setAttribute(
             QNetworkRequest.Attribute.RedirectPolicyAttribute,
             QNetworkRequest.RedirectPolicy.SameOriginRedirectPolicy,
@@ -877,12 +928,24 @@ class MainWindow(QMainWindow):
         self.url_input.setFocus()
         self.url_input.selectAll()
 
-    def _show_page(self, name: str) -> None:
+    def _focus_media(self) -> None:
+        self._focus_url()
+        self.navigation["Media grabber"].setChecked(True)
+        if not self._analysis_in_progress and self.analysis is None:
+            self._feedback(self.input_feedback, "Paste a media or playlist URL, then select Add link.")
+
+    def _show_queue(self, name: str) -> None:
+        self._show_page("Downloads", queue_filter=name)
+
+    def _show_page(self, name: str, *, queue_filter: str = "Downloads") -> None:
         self._current_page = name
-        self.navigation[name].setChecked(True)
+        self.navigation[queue_filter if name == "Downloads" else name].setChecked(True)
         self.pages.setCurrentWidget(self._pages[name])
         if name == "Statistics":
             self._refresh_statistics()
+        elif name == "Downloads" and self._queue_filter != queue_filter:
+            self._queue_filter = queue_filter
+            self._refresh_jobs()
 
     @staticmethod
     def _feedback(label: QLabel, message: str, tone: str = "") -> None:
@@ -913,7 +976,7 @@ class MainWindow(QMainWindow):
 
     def _set_busy(self, busy: bool) -> None:
         self._analysis_in_progress = busy
-        self.analyze_button.setText("Cancel analysis" if busy else "Analyze")
+        self.analyze_button.setText("Cancel analysis" if busy else "Add link")
         self.url_input.setReadOnly(busy)
         self.batch_button.setEnabled(not busy)
         self.paste_button.setEnabled(not busy)
@@ -927,7 +990,7 @@ class MainWindow(QMainWindow):
             return
         self._clear_analysis()
         self.url_input.setText(" ".join(urls))
-        self._feedback(self.input_feedback, "Link pasted. Select Analyze to review it.")
+        self._feedback(self.input_feedback, "Link pasted. Select Add link to review it.")
         self.analyze_button.setFocus()
 
     def _submit_url(self) -> None:
@@ -972,10 +1035,9 @@ class MainWindow(QMainWindow):
         self._compact_capture(False)
 
     def _compact_capture(self, compact: bool) -> None:
-        self.capture_heading.setVisible(not compact)
         self.capture_footer.setVisible(not compact)
-        vertical = 9 if compact else 17
-        self.capture_layout.setContentsMargins(20, vertical, 20, vertical)
+        vertical = 7 if compact else 11
+        self.capture_layout.setContentsMargins(12, vertical, 12, vertical)
 
     def _dismiss_analysis(self) -> None:
         self._clear_analysis()
@@ -1241,6 +1303,19 @@ class MainWindow(QMainWindow):
         if theme in PALETTES and theme != self._active_theme:
             self.controller.update_settings(theme=theme)
 
+    @staticmethod
+    def _rate_input() -> QSpinBox:
+        rate = QSpinBox()
+        rate.setRange(0, 999_999)
+        rate.setSuffix(" KB/s")
+        rate.setSpecialValueText("Unlimited")
+        return rate
+
+    def _save_queue_rate(self) -> None:
+        rate = self.queue_rate.value()
+        if rate != int(self.controller.settings.get("rate_limit", 0)) // 1000:
+            self.controller.update_settings(rate_limit=rate * 1000)
+
     def _apply_theme(self, theme: str) -> None:
         if theme == self._active_theme:
             return
@@ -1267,8 +1342,7 @@ class MainWindow(QMainWindow):
         for name, button in self.theme_buttons.items():
             button.setIcon(nav_icon(name.title(), colors["accent"]))
             button.setChecked(name == theme)
-        self.capture_mark.setPixmap(nav_icon("Link", colors["accent"]).pixmap(23, 23))
-        self.queue_mark.setPixmap(nav_icon("Downloads", colors["accent"]).pixmap(27, 27))
+        self.queue_mark.setPixmap(app_icon().pixmap(30, 30))
         self.settings_theme.setCurrentIndex(max(0, self.settings_theme.findData(theme)))
         for table in (self.queue_table, self.history_table):
             table.theme = theme
@@ -1284,10 +1358,16 @@ class MainWindow(QMainWindow):
         self._loaded_preferences = preferences
         self.settings_destination.setText(str(settings["destination"]))
         self.settings_concurrency.setValue(int(settings["concurrency"]))
-        self.settings_rate.setValue(int(settings.get("rate_limit", 0)) // 1000)
+        rate = int(settings.get("rate_limit", 0)) // 1000
+        self.settings_rate.setValue(rate)
+        if not self.queue_rate.hasFocus():
+            self.queue_rate.setValue(rate)
         self.settings_clipboard.setChecked(bool(settings.get("clipboard")))
         self.settings_clipboard_auto.setChecked(bool(settings.get("clipboard_auto")))
+        self.clipboard_status.setText("Clipboard auto-download on" if settings.get("clipboard_auto") else "Clipboard auto-download off")
         self.settings_tray.setChecked(bool(settings.get("tray")))
+        tray_available = QSystemTrayIcon.isSystemTrayAvailable()
+        self.tray_status.setText("Tray on" if settings.get("tray") and tray_available else "Tray off")
         self.settings_notifications.setChecked(bool(settings.get("notifications", True)))
         self.settings_monthly.setValue(int(settings.get("monthly_limit", 0)) / 1_000_000_000)
         if settings.get("clipboard"):
@@ -1301,22 +1381,25 @@ class MainWindow(QMainWindow):
         self._jobs = {job.id: job for job in jobs}
         queue = [job for job in jobs if job.status not in TERMINAL]
         queue.sort(key=lambda job: (job.status not in {"downloading", "processing"}, -job.priority, job.created_at))
-        self.queue_table.set_jobs(queue)
-        self.queue_table.setVisible(bool(queue))
-        self.queue_toolbar.setVisible(bool(queue))
-        self.queue_empty.setVisible(not queue)
-        self.queue_spacer.setVisible(not queue)
-        active = sum(job.status in {"downloading", "processing"} for job in queue)
-        queued = sum(job.status == "queued" for job in queue)
-        self.queue_counts.setText(f"{active} active · {queued} queued")
-        paused = sum(job.status == "paused" for job in queue)
-        if active or queued or paused:
-            parts = [f"{active} active", f"{queued} queued"]
-            if paused:
-                parts.append(f"{paused} paused")
-            self.sidebar_status.setText(" · ".join(parts))
-        else:
-            self.sidebar_status.setText("No active downloads")
+        for name, statuses in QUEUE_FILTERS.items():
+            count = sum(job.status in statuses for job in queue)
+            self.navigation[name].setText(f"{name}  ({count})")
+        statuses = QUEUE_FILTERS.get(self._queue_filter)
+        visible = [job for job in queue if job.status in statuses] if statuses is not None else queue
+        self.queue_title.setText(self._queue_filter if statuses is not None else "Downloads")
+        self.queue_table.set_jobs(visible)
+        self.queue_table.setVisible(bool(visible))
+        self.queue_empty.setVisible(not visible)
+        self.queue_spacer.setVisible(not visible)
+        self.queue_empty_title.setText(f"No {self._queue_filter.lower()} downloads" if statuses is not None else "No downloads queued")
+        self.queue_empty_hint.setVisible(statuses is None)
+        self.pause_all.setEnabled(any(self.controller.can_pause(job) for job in queue))
+        self.resume_all.setEnabled(any(self.controller.can_resume(job) for job in queue))
+        speed = sum(job.speed or 0 for job in queue if job.status == "downloading")
+        active = any(job.status in QUEUE_FILTERS["Active"] for job in queue)
+        self.sidebar_status.setText(
+            f"Total speed  {_bytes(speed)}/s" if speed else "Transfers active" if active else "No active transfers"
+        )
         self._refresh_history()
         self._refresh_limit()
         if self._current_page == "Statistics":
@@ -1349,7 +1432,11 @@ class MainWindow(QMainWindow):
 
     def _refresh_history(self, *_args) -> None:
         query = self.history_search.text().strip().casefold()
-        history = [job for job in self._jobs.values() if job.status in TERMINAL]
+        status = self.history_filter.currentData()
+        history = [
+            job for job in self._jobs.values()
+            if job.status in TERMINAL and (not status or status == job.status)
+        ]
         matches = [
             job for job in history
             if query in " ".join((job.item.title, job.output, STATUS_LABELS.get(job.status) or job.status)).casefold()
@@ -1357,11 +1444,29 @@ class MainWindow(QMainWindow):
         matches.sort(key=lambda job: job.finished_at or job.created_at, reverse=True)
         self.history_table.set_jobs(matches)
         self.history_table.set_empty_text(
-            "No downloads match your search." if query else "Completed and failed downloads will appear here."
+            "No downloads match these filters." if query or status else "Completed and failed downloads will appear here."
         )
         self._refresh_actions()
 
     def _refresh_actions(self) -> None:
+        selected = self._jobs.get(self.queue_table.selected_id())
+        self.queue_selection.setVisible(selected is not None)
+        if selected:
+            source = urlsplit(selected.item.url).hostname or selected.item.platform
+            self.selected_title.setText(selected.item.title)
+            status_label = STATUS_LABELS.get(selected.status, selected.status)
+            status_text = status_label
+            if selected.total:
+                percent = min(100, max(0, round(selected.downloaded * 100 / selected.total)))
+                self.selected_progress.setValue(percent)
+                status_text = f"{status_label} · {_bytes(selected.downloaded)} of {_bytes(selected.total)}"
+            elif selected.downloaded:
+                status_text = f"{status_label} · {_bytes(selected.downloaded)}"
+            self.selected_progress.setVisible(bool(selected.total))
+            self.selected_status.setText(status_text)
+            self.selected_source.setText(f"Source  {source}")
+            self.selected_source.setVisible(bool(source))
+            self.selected_destination.setText(f"Destination  {selected.destination}")
         for table, buttons, details in (
             (self.queue_table, self.queue_controls, self.queue_details),
             (self.history_table, self.history_controls, self.history_details),
@@ -1369,10 +1474,8 @@ class MainWindow(QMainWindow):
             job = self._jobs.get(table.selected_id())
             status = job.status if job else ""
             available = {
-                "pause": status == "queued" or (
-                    job is not None and status == "downloading" and supported_pause(job.item)
-                ),
-                "resume": status == "paused",
+                "pause": bool(job and self.controller.can_pause(job)),
+                "resume": bool(job and self.controller.can_resume(job)),
                 "priority": status == "queued",
                 "cancel": status in {"queued", "paused", "downloading", "processing"},
                 "open": bool(job and status == "completed" and job.output and is_media_filename(Path(job.output))),
@@ -1457,7 +1560,7 @@ class MainWindow(QMainWindow):
             urls = _download_urls(text)
             if urls:
                 self.url_input.setText(" ".join(urls))
-                self._feedback(self.input_feedback, "Link from your clipboard. Select Analyze to review it.")
+                self._feedback(self.input_feedback, "Link from your clipboard. Select Add link to review it.")
 
     def _capture_clipboard(self) -> None:
         if self.controller.settings["clipboard_auto"]:
@@ -1481,7 +1584,7 @@ class MainWindow(QMainWindow):
             self._show_page("Downloads")
             self.url_input.setText(" ".join(urls))
             self.url_input.setFocus()
-            self._feedback(self.input_feedback, "Link ready. Select Analyze to review it.")
+            self._feedback(self.input_feedback, "Link ready. Select Add link to review it.")
             event.acceptProposedAction()
             return
         event.ignore()

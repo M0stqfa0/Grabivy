@@ -1,4 +1,4 @@
-Grabivy uses separate runtime components, including media tools installed on demand. Their respective licenses,
+Pickup uses separate runtime components, including media tools installed on demand. Their respective licenses,
 source releases, and third-party notices are maintained upstream.
 
 Qt for Python (PySide6 Essentials and Shiboken)

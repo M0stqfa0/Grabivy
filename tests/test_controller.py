@@ -58,6 +58,60 @@ def deliver(item, choice, staging, progress, event, *, rate_limit=0):
     return output
 
 
+def test_queue_filters_and_bulk_controls_preserve_job_order(app, tmp_path, monkeypatch):
+    from grabivy.ui import MainWindow
+
+    choice = FormatChoice("original", "Original", "zip", source_bytes=64)
+    low = MediaItem("https://example.test/low.zip", "Low priority", formats=(choice,))
+    high = MediaItem("https://example.test/high.zip", "High priority", formats=(choice,))
+    database = tmp_path / "queue.db"
+    destination = tmp_path / "downloads"
+    store = Store(database)
+    store.save(
+        Job("low", low, choice, str(destination), status="queued", destination_root=str(destination)),
+        Job("high", high, choice, str(destination), status="queued", destination_root=str(destination), priority=10),
+        Job("failed", low, choice, str(destination), status="failed"),
+        Job("completed", high, choice, str(destination), status="completed"),
+    )
+    store.close()
+    started = []
+
+    def transfer(item, choice, staging, progress, event, *, rate_limit=0):
+        started.append((item.title, rate_limit))
+        event.wait(5)
+        raise engines.DownloadCancelled()
+
+    monkeypatch.setattr(engines, "download", transfer)
+    controller = Controller(database, destination)
+    window = MainWindow(controller)
+    try:
+        window.navigation["Queued"].click()
+        assert window.queue_table.ids == ["high", "low"]
+        window.pause_all.click()
+        assert window.queue_table.ids == []
+        window.navigation["Paused"].click()
+        assert set(window.queue_table.ids) == {"low", "high"}
+        window.navigation["History"].click()
+        window.history_filter.setCurrentIndex(window.history_filter.findData("failed"))
+        assert window.history_table.ids == ["failed"]
+        window.navigation["Paused"].click()
+        controller.update_settings(concurrency=1)
+        window.queue_rate.setValue(250)
+        window.queue_rate.editingFinished.emit()
+        window.resume_all.click()
+        wait_for(app, lambda: bool(started))
+        assert started == [("High priority", 250_000)]
+        window.navigation["Active"].click()
+        assert window.queue_table.ids == ["high"]
+        window.pause_all.click()
+        wait_for(app, lambda: not controller._running)
+        assert all(job.status == "paused" for job in controller.jobs() if job.id in {"low", "high"})
+        assert started == [("High priority", 250_000)]
+    finally:
+        window.close()
+        controller.shutdown()
+
+
 def test_clipboard_auto_downloads_direct_files_while_window_is_hidden(app, tmp_path, monkeypatch):
     from grabivy.ui import MainWindow
 
@@ -331,9 +385,9 @@ def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypat
     from grabivy import ui
 
     fixture = tmp_path / "release.json"
-    release_url = "https://github.com/M0stqfa0/Grabivy/releases/download/v0.1.10"
+    release_url = "https://github.com/M0stqfa0/Grabivy/releases/download/v0.4.0"
     release = {
-        "tag_name": "v0.1.10", "draft": False, "prerelease": False,
+        "tag_name": "v0.4.0", "draft": False, "prerelease": False,
         "assets": [
             {"name": name, "state": "uploaded", "browser_download_url": f"{release_url}/{name}"}
             for name in ("Grabivy-Setup.exe", "Grabivy-Portable.exe")
@@ -346,7 +400,7 @@ def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypat
         opened.append(url.toString())
         return True
 
-    monkeypatch.setattr(ui, "__version__", "0.1.9")
+    monkeypatch.setattr(ui, "__version__", "0.3.0")
     monkeypatch.setattr(ui.QDesktopServices, "openUrl", open_download)
     handler = partial(SimpleHTTPRequestHandler, directory=tmp_path)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -359,7 +413,7 @@ def test_update_check_offers_only_the_matching_download(app, tmp_path, monkeypat
             window.navigation["Settings"].click()
             window.check_updates.click()
             wait_for(app, window.check_updates.isEnabled)
-            assert window.update_status.text() == "Version 0.1.10 is available."
+            assert window.update_status.text() == "Version 0.4.0 is available."
             assert not window.download_update.isHidden()
             window.download_update.click()
             assert opened == [f"{release_url}/{filename}"]

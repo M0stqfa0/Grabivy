@@ -140,7 +140,7 @@ class ConverterPage(QWidget):
             return
         destination = Path(filename).absolute().with_suffix(suffix)
         if destination.exists():
-            self.status.setText("Choose a new filename. Grabivy preserves existing files.")
+            self.status.setText("That filename already exists. Choose a new filename.")
             return
         self.destination = destination
         self.temporary = destination.with_name(f".grabivy-{uuid4().hex}{suffix}")

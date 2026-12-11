@@ -310,7 +310,7 @@ def _direct_download(
             if media is None:
                 raise EngineError("The download link did not return a direct file.")
             if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-                raise EngineError("The file server returned a compressed transfer Grabivy cannot save.")
+                raise EngineError("The server returned an unsupported compressed transfer.")
             name = media[0]
             transferred = 0
             start = monotonic()
@@ -374,7 +374,7 @@ def _gallery_command(cancel: Event) -> list[str]:
     elif find_spec("gallery_dl"):
         command = [sys.executable, "-m", "gallery_dl"]
     else:
-        raise EngineError("Gallery support is unavailable. Repair the Grabivy installation.")
+        raise EngineError("Gallery support is unavailable. Repair the Pickup installation.")
     return [
         *command, "--config-ignore", "--cache-file", ":memory:", "--no-input", "--no-colors",
         "-o", f"extractor.timeout={_TIMEOUT}", "-o", "extractor.retries=2",
@@ -408,7 +408,7 @@ def _engine_error(lines: deque[str]) -> EngineError:
     last = next((line for line in reversed(lines) if "ERROR:" in line or "[error]" in line), None)
     message = last or (lines[-1] if lines else "The media engine returned no details.")
     if "No module named yt_dlp" in message:
-        message = "yt-dlp is missing. Repair the Grabivy installation."
+        message = "yt-dlp is missing. Repair the Pickup installation."
     # Signed URLs and their query parameters can show up in extractor errors.
     message = re.sub(r'https?://[^\s<>"\x27]+', "[URL]", message)
     retryable = any(

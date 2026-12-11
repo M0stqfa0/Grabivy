@@ -1,4 +1,4 @@
-"""Grabivy's executable entry point."""
+"""Pickup's executable entry point."""
 
 import logging
 import sys
@@ -10,21 +10,23 @@ from tempfile import TemporaryDirectory
 
 def main() -> int:
     from PySide6.QtCore import QLockFile, QStandardPaths, QTimer
-    from PySide6.QtGui import QIcon
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
     from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-    from grabivy import __version__
+    from grabivy import APP_DISPLAY_NAME, APP_NAME, __version__
     from grabivy.controller import Controller
     from grabivy.converter import ConverterPage
     from grabivy.engines import configure_media_tools
     from grabivy.media_tools import MediaTools
+    from grabivy.theme import app_icon
     from grabivy.ui import MainWindow
     from grabivy.updates import PORTABLE_BUILD_MARKER
 
     app = QApplication([sys.argv[0]])
     app.setStyle("Fusion")
+    # Qt uses this ID for AppLocalDataLocation. Existing releases share this profile.
     app.setApplicationName("Grabivy")
+    app.setApplicationDisplayName(APP_DISPLAY_NAME)
     app.setApplicationVersion(__version__)
 
     smoke = "--smoke-test" in sys.argv
@@ -43,7 +45,7 @@ def main() -> int:
         client.connectToServer(socket_name)
         if client.state() == QLocalSocket.LocalSocketState.ConnectedState or client.waitForConnected(1000):
             return 0
-        QMessageBox.information(None, "Grabivy", "Grabivy is already running.")
+        QMessageBox.information(None, APP_NAME, f"{APP_NAME} is already running.")
         return 1
     log = RotatingFileHandler(app_data / "grabivy.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[log], format="%(asctime)s %(levelname)s %(message)s")
@@ -58,13 +60,9 @@ def main() -> int:
     if getattr(sys, "frozen", False):
         configure_media_tools(MediaTools(app_data / "media-tools", controller.media_tool_status.emit))
     window = MainWindow(controller, portable=portable)
-    icon_path = Path(__file__).parent / "assets" / "grabivy.ico"
-    if icon_path.is_file():
-        app.setWindowIcon(QIcon(str(icon_path)))
-    elif not window.windowIcon().isNull():
-        app.setWindowIcon(window.windowIcon())
-    tray = QSystemTrayIcon(app.windowIcon(), app)
-    tray.setToolTip("Grabivy")
+    app.setWindowIcon(window.windowIcon())
+    tray = QSystemTrayIcon(app_icon(monochrome=True), app)
+    tray.setToolTip(APP_DISPLAY_NAME)
 
     def show_window() -> None:
         window.showNormal()
@@ -98,7 +96,7 @@ def main() -> int:
     app.commitDataRequest.connect(allow_session_shutdown)
 
     menu = QMenu(window)
-    menu.addAction("Open Grabivy", show_window)
+    menu.addAction(f"Open {APP_NAME}", show_window)
     menu.addAction("Quit", quit_app)
     tray.setContextMenu(menu)
     tray.activated.connect(
