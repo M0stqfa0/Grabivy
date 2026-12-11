@@ -1,8 +1,4 @@
-<p align="center">
-  <img src="docs/images/pickup-icon.png" width="72" height="72" alt="">
-</p>
-
-<h1 align="center">Pickup Download Manager</h1>
+![Pickup Download Manager for Windows](docs/images/pickup-banner.png)
 
 <p align="center">
   Direct files, media, playlists, and torrents in one Windows queue.
@@ -19,7 +15,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pickup-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/pickup-light.png">
-  <img src="docs/images/pickup-dark.png" width="1100" height="730" alt="Pickup’s Downloads page showing a sample queue with active, queued, and paused transfers, plus progress, speed, and time remaining.">
+  <img src="docs/images/pickup-dark.png" alt="Pickup’s Downloads page showing a sample queue with active, queued, and paused transfers, plus progress, speed, and time remaining.">
 </picture>
 
 ## What you can download
@@ -37,8 +33,6 @@ Pause, resume, prioritize, or retry transfers from the queue. Pickup can stay in
 1. Run the installer or open the portable build on **Windows 10 or 11, x64**.
 2. Paste or drop a link into **Downloads** and choose **Add link**, or use **Open torrent** to select a file.
 3. Review the destination and queue the download. Find completed transfers in **History**.
-
-Upgrading from Grabivy or Pickup 0.5.0 and earlier? Quit the app from its tray menu and get the latest installer or portable build from [Releases](https://github.com/M0stqfa0/Pickup-Download-Manager/releases/latest). Your existing queue, settings, and history carry over.
 
 ## Documentation
 
