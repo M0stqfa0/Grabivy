@@ -8,7 +8,7 @@
 
 ## 0.4.0
 
-- Grabivy is now Pickup Download Manager. Existing settings, queue entries, history, and update links carry over.
+- Introduced the Pickup Download Manager name. Existing settings, queue entries, and history carry over.
 - Added a file-and-tray icon and redesigned graphite and cool-white themes. The status bar shows clipboard and tray state, and the sidebar has a Media grabber shortcut.
 - Filter downloads by Active, Queued, or Paused, then see size, speed, ETA, progress, source, and destination in the queue. History includes a Failed filter.
 - Pause or resume all eligible jobs together and set a per-download speed limit for transfers that start or resume.
@@ -28,7 +28,7 @@
 
 ## 0.1.1
 
-- Added **Check for updates** in Settings. Grabivy checks the latest stable GitHub release and offers the matching Windows installer or portable download.
+- Added **Check for updates** in Settings. The app checks the latest stable GitHub release and offers the matching Windows installer or portable download.
 - This version remained a draft. The updater first shipped publicly in 0.2.0.
 
 ## 0.1.0
