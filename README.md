@@ -13,9 +13,9 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pickup-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/pickup-light.png">
-  <img src="docs/images/pickup-dark.png" alt="Pickup’s Downloads page showing a sample queue with active, queued, and paused transfers, plus progress, speed, and time remaining.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pickup-queue-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/pickup-queue-light.png">
+  <img src="docs/images/pickup-queue-dark.png" alt="Pickup’s Downloads page showing a sample queue with active, queued, and paused transfers, plus progress, speed, and time remaining.">
 </picture>
 
 ## What you can download
