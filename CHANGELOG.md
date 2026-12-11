@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Grabivy is now Pickup Download Manager. Existing settings, queue entries, history, and update links carry over.
+- Added a file-and-tray app icon, graphite and cool-white themes, queue status filters, and bulk pause and resume controls.
+
 ## 0.3.0
 
 - The Windows installer and portable app download verified media tools on first use. Direct downloads and clipboard capture work without media tools.

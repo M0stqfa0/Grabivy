@@ -8,13 +8,14 @@
 
 [Setup]
 AppId={{E483719B-B91D-4148-B825-22BEFE831253}
-AppName=Grabivy
+AppName=Pickup Download Manager
 AppVersion={#MyAppVersion}
 AppPublisher=Mostafa Yasser (M0stqfa)
 AppCopyright=Copyright (c) 2026 Mostafa Yasser (M0stqfa)
 VersionInfoCopyright=Copyright (c) 2026 Mostafa Yasser (M0stqfa)
 DefaultDirName={localappdata}\Programs\Grabivy
-DefaultGroupName=Grabivy
+DefaultGroupName=Pickup
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 OutputBaseFilename=Grabivy-Setup
 UninstallDisplayIcon={app}\Grabivy.exe
@@ -60,8 +61,8 @@ Type: filesandordirs; Name: "{app}\_internal\numpy"
 Type: filesandordirs; Name: "{app}\_internal\numpy.libs"
 
 [Icons]
-Name: "{group}\Grabivy"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Grabivy"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Pickup"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Pickup"; Filename: "{app}\Grabivy.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Grabivy.exe"; Description: "Launch Grabivy"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Grabivy.exe"; Description: "Launch Pickup"; Flags: nowait postinstall skipifsilent

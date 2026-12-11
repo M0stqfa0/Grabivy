@@ -12,7 +12,7 @@ $project = Split-Path -Parent $PSScriptRoot
 if (-not $Python) { $Python = Join-Path $project '.venv\Scripts\python.exe' }
 $projectMetadata = Get-Content -LiteralPath (Join-Path $project 'pyproject.toml') -Raw
 $versionMatch = [regex]::Match($projectMetadata, '(?m)^version\s*=\s*"([^"]+)"')
-if (-not $versionMatch.Success) { throw 'Could not read the Grabivy version.' }
+if (-not $versionMatch.Success) { throw 'Could not read the Pickup version.' }
 $version = $versionMatch.Groups[1].Value
 if ($InstallerOnly -and ($SingleFile -or $SkipInstaller)) {
     throw '-InstallerOnly must be used by itself.'
@@ -48,11 +48,11 @@ VSVersionInfo(
     kids=[
         StringFileInfo([StringTable('040904B0', [
             StringStruct('CompanyName', 'Mostafa Yasser (M0stqfa)'),
-            StringStruct('FileDescription', 'Grabivy'),
+            StringStruct('FileDescription', 'Pickup Download Manager'),
             StringStruct('FileVersion', '$version'),
             StringStruct('LegalCopyright', '$notice'),
             StringStruct('OriginalFilename', '$appName.exe'),
-            StringStruct('ProductName', 'Grabivy'),
+            StringStruct('ProductName', 'Pickup Download Manager'),
             StringStruct('ProductVersion', '$version'),
         ])]),
         VarFileInfo([VarStruct('Translation', [1033, 1200])]),
@@ -98,7 +98,7 @@ if (-not $InnoCompiler) { throw 'ISCC.exe was unavailable. Install Inno Setup 6 
 New-Item -ItemType Directory -Force -Path $release | Out-Null
 $bundle = Join-Path $output 'Grabivy'
 if (-not (Test-Path -LiteralPath (Join-Path $bundle 'Grabivy.exe') -PathType Leaf)) {
-    throw 'No standalone Grabivy bundle was found. Run the full build first.'
+    throw 'No standalone Pickup bundle was found. Run the full build first.'
 }
 $compilerArgs = @("/O$release", "/DMyAppVersion=$version", "/DBundleDir=$bundle")
 if (Test-Path -LiteralPath $icon -PathType Leaf) { $compilerArgs += "/DIconFile=$icon" }

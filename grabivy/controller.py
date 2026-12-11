@@ -48,7 +48,7 @@ class Controller(QObject):
             "destination": str(destination),
             "concurrency": 2,
             "rate_limit": 0,
-            "theme": "light",
+            "theme": "dark",
             "clipboard": False,
             "clipboard_auto": False,
             "tray": True,
@@ -456,11 +456,37 @@ class Controller(QObject):
 
     def pause(self, job_id: str) -> None:
         job = self._jobs.get(job_id)
-        if job and (
+        if job and self.can_pause(job):
+            self._request_stop(job, "paused")
+
+    @staticmethod
+    def can_pause(job: Job) -> bool:
+        return (
             job.status == "queued"
             or (job.status == "downloading" and engines.supported_pause(job.item))
-        ):
-            self._request_stop(job, "paused")
+        )
+
+    def can_resume(self, job: Job) -> bool:
+        return job.status == "paused" and job.id not in self._running
+
+    def pause_all(self) -> None:
+        jobs = [job for job in self._jobs.values() if self.can_pause(job)]
+        if not jobs:
+            return
+        for job in jobs:
+            self._stop_job(job, "paused")
+        self.store.save(*jobs)
+        self.jobs_changed.emit()
+
+    def resume_all(self) -> None:
+        jobs = [job for job in self._jobs.values() if self.can_resume(job) and not self._has_duplicate(job)]
+        if not jobs:
+            return
+        for job in jobs:
+            self._requeue(job)
+        self.store.save(*jobs)
+        self.jobs_changed.emit()
+        self._schedule()
 
     def cancel(self, job_id: str) -> None:
         job = self._jobs.get(job_id)
@@ -468,6 +494,12 @@ class Controller(QObject):
             self._request_stop(job, "cancelled")
 
     def _request_stop(self, job: Job, status: str) -> None:
+        self._stop_job(job, status)
+        self.store.save(job)
+        self.jobs_changed.emit()
+        self._schedule()
+
+    def _stop_job(self, job: Job, status: str) -> None:
         if job.id in self._running:
             self._stopping[job.id] = status
             self._running[job.id].set()
@@ -476,9 +508,6 @@ class Controller(QObject):
             self._clean_staging(job)
         job.status = status
         job.error = ""
-        self.store.save(job)
-        self.jobs_changed.emit()
-        self._schedule()
 
     def retry(self, job_id: str) -> None:
         job = self._jobs.get(job_id)
@@ -486,22 +515,29 @@ class Controller(QObject):
             if job_id in self._running:
                 self.notice.emit("The worker is stopping. Try again in a moment.")
                 return
-            if any(
-                other.id != job.id and self._job_key(other) == self._job_key(job)
-                and self._blocks_duplicate(other)
-                for other in self._jobs.values()
-            ):
+            if self._has_duplicate(job):
                 self.notice.emit("An equivalent download is already available or queued.")
                 return
-            job.status = "queued"
-            job.attempts = 0
-            job.finished_at = None
-            job.error = ""
+            self._requeue(job)
             self.store.save(job)
             self.jobs_changed.emit()
             self._schedule()
 
     resume = retry
+
+    def _has_duplicate(self, job: Job) -> bool:
+        key = self._job_key(job)
+        return any(
+            other.id != job.id and self._blocks_duplicate(other) and self._job_key(other) == key
+            for other in self._jobs.values()
+        )
+
+    @staticmethod
+    def _requeue(job: Job) -> None:
+        job.status = "queued"
+        job.attempts = 0
+        job.finished_at = None
+        job.error = ""
 
     def prioritize(self, job_id: str) -> None:
         job = self._jobs.get(job_id)
